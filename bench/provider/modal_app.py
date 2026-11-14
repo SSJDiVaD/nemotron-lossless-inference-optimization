@@ -30,9 +30,11 @@ CONFIG = os.environ.get("MODAL_BENCH_CONFIG", "baseline")
 APP_NAME = os.environ.get("MODAL_BENCH_APP", f"provider-bench-{CONFIG}")
 app = modal.App(APP_NAME)
 
+# Same install as on Lambda: pip vLLM 0.33.0 (CUDA 13 wheels) on Python 3.12. (Modal can't detect Python in the
+# vllm/vllm-openai Docker image, which only ships python3.)
 image = (
-    modal.Image.from_registry("vllm/vllm-openai:v0.33.0")
-    .entrypoint([])
+    modal.Image.debian_slim(python_version="3.12")
+    .uv_pip_install("vllm==0.33.0", "huggingface_hub[hf_xet]", "pip")
     .env({"HF_XET_HIGH_PERFORMANCE": "1", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
 )
 hf_cache = modal.Volume.from_name("provider-bench-hf-cache", create_if_missing=True)
