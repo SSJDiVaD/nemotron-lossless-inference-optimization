@@ -33,7 +33,6 @@ app = modal.App(APP_NAME)
 image = (
     modal.Image.from_registry("vllm/vllm-openai:v0.33.0")
     .entrypoint([])
-    .run_commands("vllm download-kernels 2>&1 | tail -n 3 || true")  # FlashInfer kernels (same fix as on Lambda)
     .env({"HF_XET_HIGH_PERFORMANCE": "1", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
 )
 hf_cache = modal.Volume.from_name("provider-bench-hf-cache", create_if_missing=True)
@@ -61,6 +60,8 @@ settings = modal.Secret.from_dict({
 @modal.web_server(port=8000, startup_timeout=60 * 60)  # first start downloads ~70 GB of weights
 def serve():
     subprocess.run(["bash", "-c", "nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader"])
+    # FlashInfer kernels (same fix as on Lambda). Needs a GPU to detect the device, so it runs at startup, not build.
+    subprocess.run(["bash", "-c", "vllm download-kernels 2>&1 | tail -n 3 || true; pip list 2>/dev/null | grep -i flashinfer"])
     # NVRTC (HUMMING FP4 kernels) dlopens libnvrtc-builtins by name; put pip-installed CUDA libs on the loader path.
     find = ("python3 -c \"import glob,os;print(':'.join(sorted({os.path.dirname(p) for p in "
             "glob.glob('/usr/local/lib/python3*/dist-packages/nvidia/*/lib/libnvrtc-builtins*')+"
