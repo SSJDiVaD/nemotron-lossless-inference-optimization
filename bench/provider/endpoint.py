@@ -17,6 +17,11 @@ so a crashed or cancelled run can always be cleaned up (the GitHub workflow's al
 Stdlib only.
 """
 import argparse, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request
+import socket
+
+# Force IPv4: on networks with broken IPv6, urllib hangs on the AAAA address (curl falls back; urllib doesn't).
+_orig_getaddrinfo = socket.getaddrinfo
+socket.getaddrinfo = lambda host, port, family=0, *a, **k: _orig_getaddrinfo(host, port, socket.AF_INET, *a, **k)
 
 FW_API = os.environ.get("FIREWORKS_API_BASE", "https://api.fireworks.ai/v1")  # overridable for tests
 FW_INFER = "https://api.fireworks.ai/inference/v1"
@@ -173,6 +178,52 @@ def tg_delete(st):
     return tg(["endpoints", "get", st["endpoint_id"]], check=False)[0] != 0
 
 
+# ------------------------------------------------------------------------------------------------ DeepInfra
+# The deployment is created by you in the DeepInfra dashboard ("Deploy Private Endpoint", 1 instance); we attach to it
+# by deploy id, benchmark it, and DELETE it via the API on exit.
+DI_API = os.environ.get("DEEPINFRA_API_BASE", "https://api.deepinfra.com")
+DI_INFER = os.environ.get("DEEPINFRA_INFER_BASE", "https://api.deepinfra.com/v1/openai")
+
+
+def di_list():
+    code, d = http("GET", f"{DI_API}/deploy/list", env("DEEPINFRA_API_KEY"))
+    if code != 200:
+        log(f"deepinfra list failed: HTTP {code} {d}")
+        return None
+    return d if isinstance(d, list) else d.get("deployments") or d.get("data") or []
+
+
+def di_find(dep_id):
+    for dep in di_list() or []:
+        if str(dep.get("deploy_id") or dep.get("id")) == str(dep_id):
+            return dep
+    return None
+
+
+def di_attach(dep_id, model):
+    dep = di_find(dep_id)
+    if dep is None:
+        sys.exit(f"deepinfra deployment {dep_id} not found in /deploy/list")
+    name = model or dep.get("model_name") or f"deploy_id:{dep_id}"
+    return {"provider": "deepinfra", "deploy_id": dep_id, "base_url": DI_INFER, "model": name,
+            "api_key_env": "DEEPINFRA_API_KEY", "shape": f"{dep.get('gpu')} x{dep.get('num_gpus', 1)}", "attach_info": dep}
+
+
+def di_describe(st):
+    return di_find(st["deploy_id"]) or {"not_found": True}
+
+
+def di_delete(st):
+    code, d = http("DELETE", f"{DI_API}/deploy/{st['deploy_id']}", env("DEEPINFRA_API_KEY"))
+    if code in (200, 204, 404):
+        dep = di_find(st["deploy_id"])
+        gone = dep is None or str(dep.get("status", "")).lower() in ("deleted", "deleting", "stopped")
+        log(f"deepinfra delete HTTP {code}; remaining status: {dep.get('status') if dep else 'gone'}")
+        return gone
+    log(f"deepinfra delete failed: HTTP {code} {d}")
+    return False
+
+
 # ---------------------------------------------------------------------------------------------------- mock
 def mock_create(shape, model, state_file=None):
     return {"provider": "mock", "base_url": os.environ.get("MOCK_BASE_URL", "http://127.0.0.1:18765/v1"),
@@ -253,9 +304,10 @@ def chat_ok(st):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["discover", "create", "wait", "describe", "delete", "janitor"])
+    ap.add_argument("cmd", choices=["discover", "create", "attach", "wait", "describe", "delete", "janitor", "list"])
+    ap.add_argument("--deploy-id", default=None, help="deepinfra: id of a deployment you created in the dashboard")
     ap.add_argument("--max-age-hours", type=float, default=6)
-    ap.add_argument("--provider", choices=["fireworks", "together", "mock", "all"], default="all")
+    ap.add_argument("--provider", choices=["fireworks", "together", "deepinfra", "mock", "all"], default="all")
     ap.add_argument("--shape", default=None, help="Fireworks shape-version name or Together config id (cr_...)")
     ap.add_argument("--model", default=None, help="override base model id")
     ap.add_argument("--state-file", default="endpoint_state.json")
@@ -295,6 +347,17 @@ def main():
         print(json.dumps({k: st[k] for k in ("provider", "base_url", "model")}))
         return
 
+    if a.cmd == "attach":
+        if a.provider != "deepinfra" or not a.deploy_id:
+            sys.exit("attach needs --provider deepinfra --deploy-id ID")
+        st = di_attach(a.deploy_id, a.model)
+        save(st, a.state_file)
+        print(json.dumps({k: st[k] for k in ("provider", "base_url", "model", "shape")}))
+        return
+
+    if a.cmd == "list":
+        print(json.dumps(di_list(), indent=1, default=str)); return
+
     if a.cmd == "janitor":
         janitor(a.max_age_hours, a.dry_run); return
 
@@ -317,12 +380,12 @@ def main():
         sys.exit(f"endpoint not ready after {a.timeout_min} min")
 
     if a.cmd == "describe":
-        d = {"fireworks": fw_describe, "together": tg_describe, "mock": lambda s: {"mock": True}}[st["provider"]](st)
+        d = {"fireworks": fw_describe, "together": tg_describe, "deepinfra": di_describe, "mock": lambda s: {"mock": True}}[st["provider"]](st)
         print(json.dumps({"state": st, "describe": d}, indent=1, default=str))
         return
 
     if a.cmd == "delete":
-        ok = retry({"fireworks": fw_delete, "together": tg_delete, "mock": lambda s: True}[st["provider"]], st)
+        ok = retry({"fireworks": fw_delete, "together": tg_delete, "deepinfra": di_delete, "mock": lambda s: True}[st["provider"]], st)
         log("deleted" if ok else "DELETE FAILED - check the provider console now")
         if ok:
             os.replace(a.state_file, a.state_file + ".deleted")
