@@ -49,6 +49,7 @@ KEYENV=$(python3 -c "import json;print(json.load(open('$STATE')).get('api_key_en
 # Every response must report a Nemotron model; mismatch => run fails (exit 3) instead of silently comparing the wrong thing.
 export BENCH_EXPECT_MODEL="${BENCH_EXPECT_MODEL:-(?i)nemotron|provider-bench}"
 export BENCH_EXTRA_BODY='{"chat_template_kwargs":{"enable_thinking":true}}'   # same as our runs; no routing fields
+export LCB_SANDBOX="${LCB_SANDBOX:-unshare}"   # grade model-written code with no network access (see lcb_grade.py)
 
 # 3. network round trip from this runner (subtract from TTFT for the adjusted number)
 for _ in 1 2 3 4 5; do

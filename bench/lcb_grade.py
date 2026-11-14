@@ -76,6 +76,15 @@ def outputs_match(got, exp):
     return True
 
 
+def sandbox_prefix():
+    """LCB_SANDBOX=unshare: run each model-written program in fresh user + network namespaces (no network access).
+    Programs still run in a throwaway temp dir with per-test timeouts. Not a full sandbox: the filesystem is
+    still readable/writable as the invoking user, so prefer a disposable machine when one is available."""
+    if os.environ.get("LCB_SANDBOX") == "unshare":
+        return ["unshare", "--user", "--map-root-user", "--net", "--"]
+    return []
+
+
 def grade_one(code, row, timeout):
     tests = load_tests(row)
     with tempfile.TemporaryDirectory() as d:
@@ -86,7 +95,7 @@ def grade_one(code, row, timeout):
             json.dump(tests, open(tf, "w"))
             open(src, "w").write(PRELUDE + code + "\n" + FUNC_HARNESS)
             try:
-                r = subprocess.run([sys.executable, src, tf, func], capture_output=True, text=True,
+                r = subprocess.run(sandbox_prefix() + [sys.executable, src, tf, func], capture_output=True, text=True,
                                    timeout=timeout * max(1, len(tests)) ** 0.5 * 2, cwd=d)
                 return r.returncode == 0 and r.stdout.strip().endswith("PASS")
             except subprocess.TimeoutExpired:
@@ -94,7 +103,7 @@ def grade_one(code, row, timeout):
         open(src, "w").write(PRELUDE + code)
         for t in tests:
             try:
-                r = subprocess.run([sys.executable, src], input=t["input"], capture_output=True, text=True,
+                r = subprocess.run(sandbox_prefix() + [sys.executable, src], input=t["input"], capture_output=True, text=True,
                                    timeout=timeout, cwd=d)
             except subprocess.TimeoutExpired:
                 return False
