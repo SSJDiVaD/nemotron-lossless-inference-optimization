@@ -224,6 +224,48 @@ def di_delete(st):
     return False
 
 
+# ---------------------------------------------------------------------------------------- Hugging Face Endpoints
+# Created by you in the HF UI (dedicated, 1x H200, vLLM); we attach by name, benchmark, and delete via huggingface_hub
+# (run with `uv run --with huggingface_hub ...`). The served model id is read from the endpoint's own /v1/models.
+def hf_endpoint(name, namespace):
+    from huggingface_hub import get_inference_endpoint
+    return get_inference_endpoint(name, namespace=namespace, token=env("HF_TOKEN"))
+
+
+def hf_attach(name, namespace):
+    ep = hf_endpoint(name, namespace)
+    if not ep.url:
+        sys.exit(f"HF endpoint {name} has no URL yet (status={ep.status}); wait until it is running")
+    base = ep.url.rstrip("/") + "/v1"
+    code, d = http("GET", base + "/models", env("HF_TOKEN"))
+    served = ((d.get("data") or [{}])[0].get("id")) if code == 200 else None
+    raw = ep.raw if hasattr(ep, "raw") else {}
+    compute = (raw.get("compute") or {}) if isinstance(raw, dict) else {}
+    return {"provider": "hf", "hf_name": ep.name, "hf_namespace": ep.namespace, "base_url": base,
+            "model": served or ep.repository, "api_key_env": "HF_TOKEN",
+            "shape": f"{compute.get('instanceType', '?')} {compute.get('instanceSize', '?')} ({compute.get('accelerator', '?')})",
+            "attach_info": raw}
+
+
+def hf_describe(st):
+    ep = hf_endpoint(st["hf_name"], st.get("hf_namespace"))
+    return ep.raw if hasattr(ep, "raw") else {"status": ep.status}
+
+
+def hf_delete(st):
+    from huggingface_hub.utils import HfHubHTTPError
+    try:
+        hf_endpoint(st["hf_name"], st.get("hf_namespace")).delete()
+    except HfHubHTTPError as e:
+        if getattr(e.response, "status_code", None) != 404:
+            log(f"hf delete failed: {e}"); return False
+    try:
+        hf_endpoint(st["hf_name"], st.get("hf_namespace"))
+        log("hf endpoint still listed after delete"); return False
+    except HfHubHTTPError as e:
+        return getattr(e.response, "status_code", None) == 404
+
+
 # ---------------------------------------------------------------------------------------------------- mock
 def mock_create(shape, model, state_file=None):
     return {"provider": "mock", "base_url": os.environ.get("MOCK_BASE_URL", "http://127.0.0.1:18765/v1"),
@@ -307,7 +349,9 @@ def main():
     ap.add_argument("cmd", choices=["discover", "create", "attach", "wait", "describe", "delete", "janitor", "list"])
     ap.add_argument("--deploy-id", default=None, help="deepinfra: id of a deployment you created in the dashboard")
     ap.add_argument("--max-age-hours", type=float, default=6)
-    ap.add_argument("--provider", choices=["fireworks", "together", "deepinfra", "mock", "all"], default="all")
+    ap.add_argument("--provider", choices=["fireworks", "together", "deepinfra", "hf", "mock", "all"], default="all")
+    ap.add_argument("--endpoint-name", default=None, help="hf: name of the dedicated endpoint you created in the HF UI")
+    ap.add_argument("--namespace", default=None, help="hf: user or org that owns the endpoint (default: token owner)")
     ap.add_argument("--shape", default=None, help="Fireworks shape-version name or Together config id (cr_...)")
     ap.add_argument("--model", default=None, help="override base model id")
     ap.add_argument("--state-file", default="endpoint_state.json")
@@ -348,9 +392,12 @@ def main():
         return
 
     if a.cmd == "attach":
-        if a.provider != "deepinfra" or not a.deploy_id:
-            sys.exit("attach needs --provider deepinfra --deploy-id ID")
-        st = di_attach(a.deploy_id, a.model)
+        if a.provider == "deepinfra" and a.deploy_id:
+            st = di_attach(a.deploy_id, a.model)
+        elif a.provider == "hf" and a.endpoint_name:
+            st = hf_attach(a.endpoint_name, a.namespace)
+        else:
+            sys.exit("attach needs --provider deepinfra --deploy-id ID, or --provider hf --endpoint-name NAME")
         save(st, a.state_file)
         print(json.dumps({k: st[k] for k in ("provider", "base_url", "model", "shape")}))
         return
@@ -380,12 +427,12 @@ def main():
         sys.exit(f"endpoint not ready after {a.timeout_min} min")
 
     if a.cmd == "describe":
-        d = {"fireworks": fw_describe, "together": tg_describe, "deepinfra": di_describe, "mock": lambda s: {"mock": True}}[st["provider"]](st)
+        d = {"fireworks": fw_describe, "together": tg_describe, "deepinfra": di_describe, "hf": hf_describe, "mock": lambda s: {"mock": True}}[st["provider"]](st)
         print(json.dumps({"state": st, "describe": d}, indent=1, default=str))
         return
 
     if a.cmd == "delete":
-        ok = retry({"fireworks": fw_delete, "together": tg_delete, "deepinfra": di_delete, "mock": lambda s: True}[st["provider"]], st)
+        ok = retry({"fireworks": fw_delete, "together": tg_delete, "deepinfra": di_delete, "hf": hf_delete, "mock": lambda s: True}[st["provider"]], st)
         log("deleted" if ok else "DELETE FAILED - check the provider console now")
         if ok:
             os.replace(a.state_file, a.state_file + ".deleted")
