@@ -33,7 +33,10 @@ if [[ ${SKIP_CREATE:-0} == 1 && -f $STATE ]]; then
   note "using existing endpoint from $STATE (created by an earlier CI step)"
   python3 -c "import json;s=json.load(open('$STATE'));print(json.dumps({k:s.get(k) for k in ('provider','base_url','model')}))" > "$RESULTS/create.json"
 else
-  $EP create "${create_args[@]}" > "$RESULTS/create.json" || { note "create FAILED"; exit 1; }
+  # Teardown is registered BEFORE create: a create that succeeds at the provider but looks failed here (e.g. an
+  # unparseable response) must still be torn down. State is written before the API call, and delete is idempotent.
+  trap cleanup EXIT INT TERM
+  $EP create "${create_args[@]}" > "$RESULTS/create.json" || { note "create FAILED (tearing down anything created)"; exit 1; }
 fi
 trap cleanup EXIT INT TERM
 note "endpoint created: $(cat "$RESULTS/create.json")"

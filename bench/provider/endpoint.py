@@ -293,9 +293,13 @@ def modal_create(shape, model, state_file):
           "api_key": key, "api_key_env": "MODAL_BENCH_KEY", "shape": f"H100 80GB x1 (Modal, config={cfg})", "pending": True}
     save(st, state_file)  # before deploy: teardown can stop the app by name even if deploy output is lost
     os.chmod(state_file, 0o600)  # holds the endpoint's API key
+    # Wide, colourless output so Modal doesn't wrap the URL across lines (it did: the first live deploy was missed).
     code, out = modal_cli(["deploy", MODAL_APP_FILE],
-                          {"MODAL_BENCH_CONFIG": cfg, "MODAL_BENCH_KEY": key, "MODAL_BENCH_APP": app_name}, check=False)
-    urls = re.findall(r"https://[A-Za-z0-9.-]+\.modal\.(?:run|direct)[^\s'\"]*", out)
+                          {"MODAL_BENCH_CONFIG": cfg, "MODAL_BENCH_KEY": key, "MODAL_BENCH_APP": app_name,
+                           "COLUMNS": "400", "TERM": "dumb", "NO_COLOR": "1"}, check=False)
+    joined = re.sub(r"\s*\n\s*[│├└─ ]*", "", out)  # also re-join any wrapped lines, as a fallback
+    urls = re.findall(r"https://[A-Za-z0-9.-]+\.modal\.(?:run|direct)[^\s'\"(]*", out) or \
+           re.findall(r"https://[A-Za-z0-9.-]+\.modal\.(?:run|direct)[^\s'\"(]*", joined)
     if code != 0 or not urls:
         log("modal deploy failed or printed no URL; state kept so teardown can stop the app")
         sys.exit(1)
