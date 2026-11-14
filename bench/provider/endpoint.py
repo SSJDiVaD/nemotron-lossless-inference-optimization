@@ -493,7 +493,8 @@ def main():
 
     if a.cmd == "describe":
         d = {"fireworks": fw_describe, "together": tg_describe, "deepinfra": di_describe, "hf": hf_describe, "modal": modal_describe, "mock": lambda s: {"mock": True}}[st["provider"]](st)
-        print(json.dumps({"state": st, "describe": d}, indent=1, default=str))
+        safe = {k: ("<redacted>" if k == "api_key" else v) for k, v in st.items()}  # never write keys into results
+        print(json.dumps({"state": safe, "describe": d}, indent=1, default=str))
         return
 
     if a.cmd == "delete":

@@ -1,0 +1,81 @@
+[16:34:57] using existing endpoint from /home/divad/Documents/nemotron-lossless-inference-optimization/endpoint_state_modal.json (created by an earlier CI step)
+[16:34:57] endpoint created: {"provider": "modal", "base_url": "https://<workspace>--provider-bench-baseline-1794673974-serve.us-east.modal.run/v1", "model": "nemotron"}
+not ready yet: HTTP 0 {'error': "TimeoutError('The read operation timed out')"}
+not ready yet: HTTP 0 {'error': "TimeoutError('The read operation timed out')"}
+not ready yet: HTTP 0 {'error': "TimeoutError('The read operation timed out')"}
+not ready yet: HTTP 0 {'error': "TimeoutError('The read operation timed out')"}
+endpoint ready after 12.1 min; model=nemotron
+bench/provider/run_provider_bench.sh: line 43: eanup: command not found
+[16:44:58] endpoint created: {"provider": "modal", "base_url": "https://<workspace>--provider-bench-baseline-1794673974-serve.us-east.modal.run/v1", "model": "nemotron"}
+endpoint ready after 12.1 min; model=nemotron
++ modal app list --json
+[
+  {
+    "app_id": "ap-RfLOIYGZvbYIkMa5EMan9H",
+    "description": "provider-bench-baseline-1794673974",
+    "state": "deployed",
+    "tasks": "1",
+    "created_at": "2026-11-14 11:32:55-05:00",
+    "stopped_at": null
+  },
+  {
+    "app_id": "ap-5GgtR6yjFjzWrlodKk49Nt",
+    "description": "provider-bench-baseline-1794673929",
+    "state": "stopped",
+    "tasks": "0",
+    "created_at": "2026-11-14 11:32:11-05:00",
+    "stopped_at": "2026-11-14 11:32:19-05:00"
+  },
+  {
+    "app_id": "ap-pMSch441VI2hSoAJZw2bMW",
+    "description": "provider-bench-baseline-1794673520",
+    "state": "stopped",
+    "tasks": "0",
+    "created_at": "2026-11-14 11:25:21-05:00",
+    "stopped_at": "2026-11-14 11:29:45-05:00"
+  }
+]
+[16:45:00] endpoint ready: {"ready": true, "served_model": "nemotron"}
+connect=0.056368 tls=0.080950 ttfb=0.200599
+connect=0.030681 tls=0.056343 ttfb=0.170917
+connect=0.030854 tls=0.054382 ttfb=0.172532
+connect=0.030117 tls=0.058449 ttfb=0.181733
+connect=0.031519 tls=0.058713 ttfb=0.176724
+[provider_modal_smoke] request template: model='nemotron' base_url='https://<workspace>--provider-bench-baseline-1794673974-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_smoke] agentic_short c=1: ok=6 err=0 TTFT p50=1.846s p99=1.980s (turn0 1.916s, later 1.812s) TPOT p50=0.006s user=154.355 tok/s agg=73.041 tok/s cached=-
+[16:45:23] suites finished (mode=smoke, rc=0)
+[16:45:23] comparison written: provider_modal_smoke_20261114T1634Z/COMPARISON.md
+[16:45:23] teardown: deleting endpoint
++ modal app stop provider-bench-baseline-1794673974 --yes
+
++ modal app list --json
+[
+  {
+    "app_id": "ap-RfLOIYGZvbYIkMa5EMan9H",
+    "description": "provider-bench-baseline-1794673974",
+    "state": "stopping...",
+    "tasks": "1",
+    "created_at": "2026-11-14 11:32:55-05:00",
+    "stopped_at": null
+  },
+  {
+    "app_id": "ap-5GgtR6yjFjzWrlodKk49Nt",
+    "description": "provider-bench-baseline-1794673929",
+    "state": "stopped",
+    "tasks": "0",
+    "created_at": "2026-11-14 11:32:11-05:00",
+    "stopped_at": "2026-11-14 11:32:19-05:00"
+  },
+  {
+    "app_id": "ap-pMSch441VI2hSoAJZw2bMW",
+    "description": "provider-bench-baseline-1794673520",
+    "state": "stopped",
+    "tasks": "0",
+    "created_at": "2026-11-14 11:25:21-05:00",
+    "stopped_at": "2026-11-14 11:29:45-05:00"
+  }
+]
+modal app provider-bench-baseline-1794673974: stopped
+deleted
+[16:45:26] elapsed 0.17 h; estimated endpoint spend $0.67 at $3.95/h
+EXIT rc=0

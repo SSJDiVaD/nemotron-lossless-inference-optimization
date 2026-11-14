@@ -1,0 +1,18 @@
+[provider_modal_short] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_short] agentic_short c=1: ok=24 err=0 TTFT p50=0.283s p99=1.867s (turn0 0.820s, later 0.269s) TPOT p50=0.003s user=353.987 tok/s agg=199.903 tok/s cached=-
+[provider_modal_short] agentic_short c=8: ok=24 err=0 TTFT p50=2.991s p99=8.936s (turn0 5.951s, later 2.489s) TPOT p50=0.020s user=50.842 tok/s agg=225.126 tok/s cached=-
+[provider_modal_short] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_short] lcb_short c=1: ok=8 err=0 TTFT p50=0.290s p99=0.486s (turn0 0.290s, later -s) TPOT p50=0.003s user=317.102 tok/s agg=306.347 tok/s cached=-
+[provider_modal_short] lcb_short c=8: ok=8 err=0 TTFT p50=0.664s p99=0.676s (turn0 0.664s, later -s) TPOT p50=0.008s user=131.904 tok/s agg=1004.860 tok/s cached=-
+[provider_modal_full] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_full] agentic c=1: ok=40 err=0 TTFT p50=0.275s p99=1.700s (turn0 0.792s, later 0.272s) TPOT p50=0.003s user=355.719 tok/s agg=219.926 tok/s cached=-
+[provider_modal_full] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_full] agentic c=8: ok=160 err=0 TTFT p50=2.559s p99=7.087s (turn0 3.290s, later 2.498s) TPOT p50=0.022s user=45.075 tok/s agg=234.370 tok/s cached=-
+[provider_modal_full] agentic c=32: ok=160 err=0 TTFT p50=23.198s p99=33.237s (turn0 16.377s, later 23.658s) TPOT p50=0.020s user=50.494 tok/s agg=267.615 tok/s cached=-
+[provider_modal_full] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_full] lcb c=1: ok=8 err=0 TTFT p50=0.293s p99=0.383s (turn0 0.293s, later -s) TPOT p50=0.003s user=319.873 tok/s agg=312.057 tok/s cached=-
+[provider_modal_full] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_full] lcb c=8: ok=24 err=0 TTFT p50=0.383s p99=0.674s (turn0 0.383s, later -s) TPOT p50=0.007s user=135.837 tok/s agg=974.543 tok/s cached=-
+[provider_modal_lcb32k] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_lcb32k] lcb c=16: ok=60 err=0 TTFT p50=83.778s p99=274.872s (turn0 83.778s, later -s) TPOT p50=0.008s user=122.748 tok/s agg=839.762 tok/s cached=-
+{"outputs": "/home/divad/Documents/nemotron-lossless-inference-optimization/results/provider_modal_pcmtp_20261114T1854Z/provider_modal_lcb32k/lcb_c16.jsonl", "n": 60, "pass@1": 0.5666666666666667, "passed": 34, "no_code_block": 25, "missing": 0, "by_difficulty": {"easy": "12/12", "hard": "7/30", "medium": "15/18"}}

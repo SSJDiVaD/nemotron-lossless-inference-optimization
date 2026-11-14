@@ -66,3 +66,21 @@ deviation from that plan, why it happened, and how it affects the results.
 - B200 run (native FP4): no capacity appeared on Lambda during the window.
 - SGLang comparison, n-gram speculation, CPU KV offload lane (no spare GPUs; offload irrelevant once the KV cache fit).
 - SWE-bench-style real-trajectory replay; vLLM batch-invariant mode for bit-exact verification.
+
+## Post-mortem: the "Together via OpenRouter" comparison (found after publishing)
+
+- **What happened:** the provider comparison was meant to be pinned to Together, via OpenRouter's `provider` field. But `bench_suite.sh` sources `env.sh`, which *unconditionally* reset `BENCH_EXTRA_BODY`, silently dropping the pin. Every recorded request body showed only the thinking flag, and OpenRouter's logs showed requests served by several providers (e.g. CoreWeave).
+- **Why it wasn't caught:** we verified the configuration we *set*, not the request actually *sent*, and the client didn't record which provider served each response.
+- **Fixes:**
+  - `env.sh` now respects a caller's `BENCH_EXTRA_BODY`.
+  - `bench.py` records each response's reported model and provider, and `--expect-model` fails a run on any mismatch.
+  - The comparison was redone on **dedicated** hardware (see below).
+- **The dedicated rerun:** the interviewer asked for the same hardware, a dedicated deployment and a side-by-side comparison.
+  - Fireworks offered this checkpoint only on 4× B200 or larger.
+  - DeepInfra's dedicated form couldn't select the NVFP4 checkpoint.
+  - Hugging Face Endpoints had no H100, and no H200 quota.
+  - Together needed a deposit to check its options, and serves a 4-bit KV cache.
+  - So our three H100 configs were re-run on **dedicated, pinned Modal H100s** (`bench/provider/`). Decode speed, throughput, speedups and accuracy reproduced within ~1–5% (REPORT.md, "Side-by-side on a second provider"). Total Modal spend was ~$10.
+- **Tooling lessons from the Modal runs:**
+  - Modal printed the endpoint URL wrapped across two lines, so the parser missed it, and teardown was only armed after a *successful* create. The live app was reattached by hand within a minute. Now teardown is armed before create, and wrapped output is parsed.
+  - Grading model-written code on a laptop runs in fresh user and network namespaces (`LCB_SANDBOX=unshare`). This was verified to reproduce the GPU-box grades on 60/60 problems.

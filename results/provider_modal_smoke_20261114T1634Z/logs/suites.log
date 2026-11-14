@@ -1,0 +1,2 @@
+[provider_modal_smoke] request template: model='nemotron' base_url='https://<workspace>--provider-bench-baseline-1794673974-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_smoke] agentic_short c=1: ok=6 err=0 TTFT p50=1.846s p99=1.980s (turn0 1.916s, later 1.812s) TPOT p50=0.006s user=154.355 tok/s agg=73.041 tok/s cached=-
