@@ -266,6 +266,67 @@ def hf_delete(st):
         return getattr(e.response, "status_code", None) == 404
 
 
+# ---------------------------------------------------------------------------------------------------- Modal
+# Our vLLM configs on a dedicated Modal 1x H100 (modal_app.py). Needs the `modal` CLI (uv run --with modal) and a
+# token from `modal token new`. Shape = config name: baseline | pc | pcmtp.
+MODAL_APP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "modal_app.py")
+
+
+def modal_cli(args, extra_env=None, check=True):
+    if not shutil.which("modal"):
+        sys.exit("`modal` CLI not found (run via: uv run --with modal ...)")
+    log("+ modal", " ".join(args))
+    r = subprocess.run(["modal", *args], capture_output=True, text=True, env={**os.environ, **(extra_env or {})})
+    out = (r.stdout or "") + (r.stderr or "")
+    log(out.strip()[-3000:])
+    if check and r.returncode != 0:
+        sys.exit(f"modal {' '.join(args)} failed ({r.returncode})")
+    return r.returncode, out
+
+
+def modal_create(shape, model, state_file):
+    import secrets
+    cfg = shape or "baseline"
+    app_name = f"provider-bench-{cfg}-{int(time.time())}"
+    key = secrets.token_urlsafe(24)
+    st = {"provider": "modal", "app_name": app_name, "config": cfg, "base_url": None, "model": "nemotron",
+          "api_key": key, "api_key_env": "MODAL_BENCH_KEY", "shape": f"H100 80GB x1 (Modal, config={cfg})", "pending": True}
+    save(st, state_file)  # before deploy: teardown can stop the app by name even if deploy output is lost
+    os.chmod(state_file, 0o600)  # holds the endpoint's API key
+    code, out = modal_cli(["deploy", MODAL_APP_FILE],
+                          {"MODAL_BENCH_CONFIG": cfg, "MODAL_BENCH_KEY": key, "MODAL_BENCH_APP": app_name}, check=False)
+    urls = re.findall(r"https://[A-Za-z0-9.-]+\.modal\.(?:run|direct)[^\s'\"]*", out)
+    if code != 0 or not urls:
+        log("modal deploy failed or printed no URL; state kept so teardown can stop the app")
+        sys.exit(1)
+    st.update(base_url=urls[-1].rstrip("/") + "/v1", pending=False)
+    return st
+
+
+def modal_apps():
+    code, out = modal_cli(["app", "list", "--json"], check=False)
+    try:
+        return json.loads(out[out.index("["):]) if code == 0 else None
+    except ValueError:
+        return None
+
+
+def modal_describe(st):
+    apps = modal_apps() or []
+    return next((a for a in apps if st["app_name"] in json.dumps(a)), {"not_listed": True})
+
+
+def modal_delete(st):
+    code, _ = modal_cli(["app", "stop", st["app_name"], "--yes"], check=False)
+    if code != 0:
+        code, _ = modal_cli(["app", "stop", st["app_name"]], check=False)
+    a = modal_describe(st)
+    state = str(a.get("State") or a.get("state") or a.get("status") or "")
+    gone = a.get("not_listed") or "stop" in state.lower()
+    log(f"modal app {st['app_name']}: {'stopped' if gone else 'STILL ' + state}")
+    return bool(gone)
+
+
 # ---------------------------------------------------------------------------------------------------- mock
 def mock_create(shape, model, state_file=None):
     return {"provider": "mock", "base_url": os.environ.get("MOCK_BASE_URL", "http://127.0.0.1:18765/v1"),
@@ -338,7 +399,7 @@ def janitor(max_age_h, dry):
 
 
 def chat_ok(st):
-    key = os.environ.get(st["api_key_env"]) if st.get("api_key_env") else "none"
+    key = st.get("api_key") or (os.environ.get(st["api_key_env"]) if st.get("api_key_env") else "none")
     code, d = http("POST", st["base_url"].rstrip("/") + "/chat/completions", key,
                    {"model": st["model"], "max_tokens": 8, "messages": [{"role": "user", "content": "Say hi."}]}, timeout=120)
     return code, d
@@ -349,7 +410,7 @@ def main():
     ap.add_argument("cmd", choices=["discover", "create", "attach", "wait", "describe", "delete", "janitor", "list"])
     ap.add_argument("--deploy-id", default=None, help="deepinfra: id of a deployment you created in the dashboard")
     ap.add_argument("--max-age-hours", type=float, default=6)
-    ap.add_argument("--provider", choices=["fireworks", "together", "deepinfra", "hf", "mock", "all"], default="all")
+    ap.add_argument("--provider", choices=["fireworks", "together", "deepinfra", "hf", "modal", "mock", "all"], default="all")
     ap.add_argument("--endpoint-name", default=None, help="hf: name of the dedicated endpoint you created in the HF UI")
     ap.add_argument("--namespace", default=None, help="hf: user or org that owns the endpoint (default: token owner)")
     ap.add_argument("--shape", default=None, help="Fireworks shape-version name or Together config id (cr_...)")
@@ -375,18 +436,18 @@ def main():
         return
 
     if a.cmd == "create":
-        if a.provider not in ("fireworks", "together", "mock"):
-            sys.exit("create needs --provider fireworks|together|mock")
-        if a.provider != "mock" and not a.shape:
+        if a.provider not in ("fireworks", "together", "modal", "mock"):
+            sys.exit("create needs --provider fireworks|together|modal|mock")
+        if a.provider not in ("mock", "modal") and not a.shape:
             sys.exit("create needs an explicit --shape (pick one from `discover`)")
-        model = a.model or {"fireworks": FW_MODELS[0], "together": None, "mock": "mock"}[a.provider]
+        model = a.model or {"fireworks": FW_MODELS[0], "together": None, "modal": "nemotron", "mock": "mock"}[a.provider]
         if a.provider == "together" and not model:
             sys.exit("together create needs --model (the modelName shown by `discover`)")
         if a.dry_run:
             print(json.dumps({"would_create": {"provider": a.provider, "model": model, "shape": a.shape,
                                                "replicas": "min=max=1"}}))
             return
-        st = {"fireworks": fw_create, "together": tg_create, "mock": mock_create}[a.provider](a.shape, model, a.state_file)
+        st = {"fireworks": fw_create, "together": tg_create, "modal": modal_create, "mock": mock_create}[a.provider](a.shape, model, a.state_file)
         save(st, a.state_file)
         print(json.dumps({k: st[k] for k in ("provider", "base_url", "model")}))
         return
@@ -427,12 +488,12 @@ def main():
         sys.exit(f"endpoint not ready after {a.timeout_min} min")
 
     if a.cmd == "describe":
-        d = {"fireworks": fw_describe, "together": tg_describe, "deepinfra": di_describe, "hf": hf_describe, "mock": lambda s: {"mock": True}}[st["provider"]](st)
+        d = {"fireworks": fw_describe, "together": tg_describe, "deepinfra": di_describe, "hf": hf_describe, "modal": modal_describe, "mock": lambda s: {"mock": True}}[st["provider"]](st)
         print(json.dumps({"state": st, "describe": d}, indent=1, default=str))
         return
 
     if a.cmd == "delete":
-        ok = retry({"fireworks": fw_delete, "together": tg_delete, "deepinfra": di_delete, "hf": hf_delete, "mock": lambda s: True}[st["provider"]], st)
+        ok = retry({"fireworks": fw_delete, "together": tg_delete, "deepinfra": di_delete, "hf": hf_delete, "modal": modal_delete, "mock": lambda s: True}[st["provider"]], st)
         log("deleted" if ok else "DELETE FAILED - check the provider console now")
         if ok:
             os.replace(a.state_file, a.state_file + ".deleted")

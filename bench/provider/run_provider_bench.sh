@@ -46,6 +46,10 @@ note "endpoint ready: $(cat "$RESULTS/ready.json")"
 BASE_URL=$(python3 -c "import json;print(json.load(open('$STATE'))['base_url'])")
 EMODEL=$(python3 -c "import json;print(json.load(open('$STATE'))['model'])")
 KEYENV=$(python3 -c "import json;print(json.load(open('$STATE')).get('api_key_env') or '')")
+# Per-deployment key stored in the state file (Modal): expose it under the env var name the client will read.
+if python3 -c "import json,sys;sys.exit(0 if json.load(open('$STATE')).get('api_key') else 1)"; then
+  export "$KEYENV=$(python3 -c "import json;print(json.load(open('$STATE'))['api_key'])")"
+fi
 # Every response must report a Nemotron model; mismatch => run fails (exit 3) instead of silently comparing the wrong thing.
 export BENCH_EXPECT_MODEL="${BENCH_EXPECT_MODEL:-(?i)nemotron|provider-bench}"
 export BENCH_EXTRA_BODY='{"chat_template_kwargs":{"enable_thinking":true}}'   # same as our runs; no routing fields
