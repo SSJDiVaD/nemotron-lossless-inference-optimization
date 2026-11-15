@@ -14,6 +14,7 @@
   - **TTFT:** ours is lower, even after subtracting network connect time.
   - **Hardware-adjusted:** after a rough memory-bandwidth adjustment for the hardware gap, our single-user decode is ahead (~275 vs 411 tok/s on agent traffic).
   - **Accuracy:** 55.0% vs our 58.3%, within single-sample noise, with the same pass/fail on 56/60 problems.
+  - **Cost:** per output token, our GH200 configs are **1.4–5.4× cheaper** than the Together endpoint at every concurrency we tested ($2.29/h vs $8.99/h).
 - **Reproduced on a second provider:** all three H100 configs re-run on a **dedicated Modal 1× H100** (same checkpoint, engine, flags and traces) match Lambda's decode speed and throughput within ~1–5%, with the same speedups over baseline. Accuracy matches too: same pass/fail on 59/60 problems for the baseline. The one exception is prefix caching + MTP under load, the memory-interference case, which is stronger on Modal. *An earlier "vs Together" comparison was withdrawn: its OpenRouter provider pin was silently dropped, so requests went to a mix of providers (see NOTES.md).*
 - **Lossless:** same weights and numerical formats throughout. At a 32k reasoning budget, the baseline and the optimized config both score **58.3%** on LiveCodeBench, with the same pass/fail on 56/60 problems (the other 4 split 2–2). The same configs on a dedicated Modal H100 score 56.7–58.3%.
 - **Cost:** ~$25–30 of the $200 budget (Lambda GPU-hours plus OpenRouter tokens), plus ~$10 for the Modal reproduction and ~$3.25 for the Together endpoint.
@@ -232,14 +233,21 @@ This scaling flatters Together if anything, because small-batch decode rarely re
 
 The clean control is our own stack on a B200, which no provider had available to us during the window.
 
-**Together's cost per million output tokens** ($8.99/h ÷ measured aggregate throughput):
+**Cost per million output tokens** (hourly price ÷ measured aggregate throughput, with the GPU fully occupied by the benchmark). Prices are what we paid:
+- Together: $8.99/h
+- Lambda on demand (Nov 2026): H100 SXM $4.29/h, GH200 $2.29/h
 
-| Workload | Cost |
-|---|---|
-| Agent trace, 8 users | $3.11 |
-| Agent trace, 32 users | $2.11 |
-| Code, 8 users | $1.35 |
-| Code, 16 users (32k accuracy run, 2,803 tok/s) | $0.89 |
+| Workload | **Together, 1× B200** | H100: prefix caching | H100: prefix caching + MTP k=3 | GH200: combined, k=3 | GH200: combined, k=6 |
+|---|---|---|---|---|---|
+| Agent trace, 1 user | $11.72 | $9.38 | $4.67 | $2.35 | **$2.18** |
+| Agent trace, 8 users | $3.11 | $3.15 | $3.62 | $0.93 | **$0.83** |
+| Agent trace, 32 users | $2.11 | $3.21 | $4.08 | **$1.46** | $1.49 |
+| Code, 1 user | $5.19 | $7.84 | $3.68 | $1.89 | **$1.87** |
+| Code, 8 users | $1.35 | $2.16 | $1.19 | $0.65 | **$0.60** |
+
+Per dollar, our GH200 configs are the cheapest in every row: 1.4–5.4× cheaper per token than the Together endpoint.
+- **H100 SXM vs Together:** roughly the same at 8 users. Together is cheaper at 32 users (its throughput lead) and on code with prefix caching alone. Our H100 interactive config is cheaper for one user and for code at 8 users.
+- **Caveat:** these are list prices for one GPU kept busy, not a full serving bill, which would add idle time, networking and egress.
 
 **Reading it:**
 - **Raw numbers:** Together's B200 endpoint has higher single-user decode (1.3–1.5× our best) and higher multi-user throughput: 1.05× ours at 8 users and 2.7× at 32 users on the agent trace, and 1.75× at 8 users on code.
