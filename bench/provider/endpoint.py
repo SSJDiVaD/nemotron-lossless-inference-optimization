@@ -120,10 +120,23 @@ def fw_delete(st):
 
 
 # --------------------------------------------------------------------------------------------- Together (tg CLI)
+def tg_project():
+    """(project_id, slug) for the API key's project; mutating tg commands need --project in --json mode."""
+    pid = os.environ.get("TOGETHER_PROJECT_ID")
+    r = run(["tg", "--json", "projects", "list"], check=False)
+    try:
+        projs = (json.loads(r.stdout) or {}).get("data") or []
+    except json.JSONDecodeError:
+        projs = []
+    p = next((x for x in projs if not pid or x.get("id") == pid), projs[0] if projs else {})
+    return p.get("id"), p.get("slug")
+
+
 def tg(args, check=True):
     if not shutil.which("tg"):
         sys.exit("Together CLI `tg` not found (install the Together CLI >= 3.0)")
-    r = run(["tg", "--json", *args], check=check)
+    proj = ["--project", os.environ["TOGETHER_PROJECT_ID"]] if os.environ.get("TOGETHER_PROJECT_ID") else []
+    r = run(["tg", "--json", "--non-interactive", *proj, *args], check=check)
     try:
         return r.returncode, json.loads(r.stdout) if r.stdout.strip() else {}
     except json.JSONDecodeError:
@@ -151,31 +164,61 @@ def tg_discover():
     return out
 
 
+def tg_find_id(name):
+    """Endpoint id (ep_...) for an endpoint name, via `tg endpoints list` (rm requires the id, not the name)."""
+    _, lst = tg(["endpoints", "list"], check=False)
+    items = lst if isinstance(lst, list) else (lst.get("data") or lst.get("endpoints") or [])
+    for ep in items:
+        if isinstance(ep, dict) and name and (ep.get("name") == name or str(ep.get("name", "")).endswith("/" + name)):
+            return ep.get("id")
+    return None
+
+
 def tg_create(shape, model, state_file):
     name = f"provider-bench-{int(time.time())}"
-    save({"provider": "together", "endpoint": name, "endpoint_id": name, "base_url": TG_INFER, "model": name,
-          "api_key_env": "TOGETHER_API_KEY", "shape": shape, "pending": True}, state_file)  # before the API call
-    args = ["endpoints", "deploy", model, "--endpoint", name, "--min-replicas", "1", "--max-replicas", "1"]
+    pid, slug = tg_project()
+    if pid:
+        os.environ["TOGETHER_PROJECT_ID"] = pid
+    full = f"{slug}/{name}" if slug else name  # requests address the endpoint as <project_slug>/<endpoint_name>
+    st = {"provider": "together", "endpoint": name, "endpoint_id": None, "project_id": pid, "base_url": TG_INFER,
+          "model": full, "api_key_env": "TOGETHER_API_KEY", "shape": shape, "pending": True}
+    save(st, state_file)  # before the API call: teardown can find the endpoint by name even if the response is lost
+    # One fixed replica; --inactive-timeout 30 is a provider-side safety net (auto-stop after 30 idle minutes).
+    args = ["endpoints", "deploy", model, "--endpoint", name, "--min-replicas", "1", "--max-replicas", "1",
+            "--inactive-timeout", "30"]
     if shape and shape.startswith("cr_"):
         args += ["--config", shape]
-    code, d = tg(args)
-    ep_name = d.get("name") or (d.get("endpoint") or {}).get("name") or name
-    ep_id = d.get("id") or (d.get("endpoint") or {}).get("id") or name
-    return {"provider": "together", "endpoint": ep_name, "endpoint_id": ep_id, "base_url": TG_INFER, "model": ep_name,
-            "api_key_env": "TOGETHER_API_KEY", "shape": shape, "create_response": d}
+    code, d = tg(args, check=False)
+    ep = d.get("endpoint") if isinstance(d.get("endpoint"), dict) else d
+    ep_id = (ep or {}).get("id") if str((ep or {}).get("id", "")).startswith("ep_") else None
+    st.update(endpoint_id=ep_id or tg_find_id(name), create_response=d)
+    if (ep or {}).get("name"):
+        st["model"] = ep["name"] if "/" in ep["name"] else st["model"]
+    save(st, state_file)
+    if code != 0:
+        log("together deploy returned an error; state kept so teardown can verify/delete"); sys.exit(1)
+    st["pending"] = False
+    return st
 
 
 def tg_describe(st):
-    _, d = tg(["endpoints", "get", st["endpoint_id"]], check=False)
+    ref = st.get("endpoint_id") or tg_find_id(st["endpoint"])
+    if not ref:
+        return {"not_found": True}
+    _, d = tg(["endpoints", "get", ref], check=False)
     return d
 
 
 def tg_delete(st):
-    for ref in (st["endpoint_id"], st["endpoint"]):
-        if tg(["endpoints", "rm", ref, "--force"], check=False)[0] == 0:
-            return True
-    # already gone (e.g. deleted by the runner before this independent teardown) counts as success
-    return tg(["endpoints", "get", st["endpoint_id"]], check=False)[0] != 0
+    if st.get("project_id"):
+        os.environ.setdefault("TOGETHER_PROJECT_ID", st["project_id"])
+    ref = st.get("endpoint_id") or tg_find_id(st["endpoint"])
+    if not ref:
+        log(f"together: no endpoint named {st['endpoint']} found - nothing to delete"); return True
+    tg(["endpoints", "rm", ref, "--force"], check=False)
+    gone = tg_find_id(st["endpoint"]) is None
+    log(f"together endpoint {st['endpoint']} ({ref}): {'deleted' if gone else 'STILL LISTED'}")
+    return gone
 
 
 # ------------------------------------------------------------------------------------------------ DeepInfra
@@ -386,6 +429,9 @@ def janitor(max_age_h, dry):
                 if not dry:
                     retry(fw_delete, {"deployment": name})
     if os.environ.get("TOGETHER_API_KEY") and shutil.which("tg"):
+        pid, _ = tg_project()
+        if pid:
+            os.environ.setdefault("TOGETHER_PROJECT_ID", pid)
         _, lst = tg(["endpoints", "list"], check=False)
         items = lst if isinstance(lst, list) else lst.get("data") or lst.get("endpoints") or []
         for ep in items:
