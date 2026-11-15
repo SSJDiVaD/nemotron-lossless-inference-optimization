@@ -118,6 +118,8 @@ def main():
     ap.add_argument("--outputs", required=True, nargs="+")
     ap.add_argument("--timeout", type=float, default=6.0, help="seconds per stdin test")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
+    ap.add_argument("--only-present", action="store_true",
+                    help="grade only problems that have an output (budget-trimmed or interrupted runs)")
     a = ap.parse_args()
 
     rows = {r["question_id"]: r for r in map(json.loads, open(a.tests))}
@@ -126,23 +128,24 @@ def main():
         for rec in map(json.loads, open(path)):
             outs[rec["session"]] = rec.get("text")
         missing = [q for q in rows if q not in outs]
+        graded = {q: r for q, r in rows.items() if q in outs} if a.only_present else rows
 
         def job(q):
             code = extract_code(outs.get(q))
             return q, (code is not None and grade_one(code, rows[q], a.timeout)), code is None
 
         with ThreadPoolExecutor(a.workers) as ex:
-            res = list(ex.map(job, rows))
+            res = list(ex.map(job, graded))
         passed = sum(p for _, p, _ in res)
         no_code = sum(n for _, _, n in res)
         by_diff = {}
         for q, p, _ in res:
-            d = rows[q]["difficulty"]
+            d = graded[q]["difficulty"]
             by_diff.setdefault(d, [0, 0])
             by_diff[d][0] += p
             by_diff[d][1] += 1
-        summary = {"outputs": path, "n": len(rows), "pass@1": passed / len(rows), "passed": passed,
-                   "no_code_block": no_code, "missing": len(missing),
+        summary = {"outputs": path, "n": len(graded), "pass@1": passed / len(graded), "passed": passed,
+                   "no_code_block": no_code, "missing": len(missing), "only_present": a.only_present,
                    "by_difficulty": {k: f"{v[0]}/{v[1]}" for k, v in sorted(by_diff.items())}}
         print(json.dumps(summary))
         with open(os.path.join(os.path.dirname(path), "lcb_grade.json"), "w") as f:

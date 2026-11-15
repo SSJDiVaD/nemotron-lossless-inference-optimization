@@ -8,6 +8,12 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; BENCH="$(cd "$HERE/.." && pwd)"; REPO="$(cd "$BENCH/.." && pwd)"
 : "${PROVIDER:?set PROVIDER}"; : "${MODE:=smoke}"; : "${SHAPE:=}"; : "${MODEL:=}"; : "${HOURLY_USD:=0}"
 : "${MAX_HOURS:=4}"
+# Budget guard: with prepaid credit, cap total endpoint time (incl. start-up) at 85% of what the credit buys, so the
+# run ends - and the endpoint is deleted - before the balance runs out. Estimates (minutes) size the suites below.
+if [[ -n ${CREDIT_USD:-} ]] && python3 -c "import sys;sys.exit(0 if float('$HOURLY_USD')>0 else 1)"; then
+  MAX_HOURS=$(python3 -c "print(round(min($MAX_HOURS, 0.85*$CREDIT_USD/$HOURLY_USD), 3))")
+fi
+: "${EST_FULL_MIN:=30}"; : "${EST_LCB32K_MIN:=45}"; : "${EST_SHORT_MIN:=10}"
 STAMP=$(date -u +%Y%m%dT%H%MZ)
 export RESULTS="${RESULTS:-$REPO/results/provider_${PROVIDER}_${STAMP}}"
 mkdir -p "$RESULTS/logs"
@@ -75,8 +81,23 @@ case $MODE in
       --extra-body "$BENCH_EXTRA_BODY" ${KEYENV:+--api-key-env $KEYENV} 2>&1 | tee -a "$RESULTS/logs/suites.log"
     rc=${PIPESTATUS[0]} ;;
   full)
-    suite short short; suite full full
-    LCB_MAX_TOKENS=32768 suite lcb32k lcb
+    # Priority order under the budget: full agent trace + LCB speed, then 32k accuracy (sized to fit), then short.
+    left_min() { python3 -c "print(int(($MAX_HOURS*3600 - ($(date +%s)-$T0) - 240)/60))"; }  # 4 min kept for teardown
+    note "budget: ${MAX_HOURS} h total (credit \$${CREDIT_USD:-n/a} at \$${HOURLY_USD}/h); $(left_min) min left after start-up"
+    if (( $(left_min) >= EST_FULL_MIN )); then suite full full; else note "SKIPPED full suite: only $(left_min) min left"; fi
+    L=$(left_min)
+    if (( L >= EST_LCB32K_MIN )); then
+      LCB_MAX_TOKENS=32768 suite lcb32k lcb
+    else
+      N=$(python3 -c "print(int(60*$L/$EST_LCB32K_MIN))")
+      if (( N >= 16 )); then
+        note "LCB 32k sized to $N/60 problems to fit $L min"
+        LCB_MAX_SESSIONS=$N LCB_MAX_TOKENS=32768 suite lcb32k lcb
+      else
+        note "SKIPPED LCB 32k: only $L min left"
+      fi
+    fi
+    if (( $(left_min) >= EST_SHORT_MIN )); then suite short short; else note "SKIPPED short suite (redundant with full): $(left_min) min left"; fi
     rc=0 ;;
   *) note "unknown MODE=$MODE"; exit 2 ;;
 esac

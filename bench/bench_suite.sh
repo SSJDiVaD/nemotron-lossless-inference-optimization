@@ -27,8 +27,12 @@ case $MODE in
     # Accuracy run. Use the model card's recommended sampling for reasoning if it specifies one;
     # whatever you choose, use the SAME settings for every endpoint.
     "${B[@]}" --trace "$TRACES/lcb.jsonl" --concurrency 16 --max-tokens "${LCB_MAX_TOKENS:-8192}" --save-outputs \
-      --temperature "${LCB_TEMPERATURE:-1.0}" --top-p "${LCB_TOP_P:-0.95}" --warmup 0
-    "$PY" "$BENCH_DIR/lcb_grade.py" --tests "$TRACES/lcb.jsonl.tests" --outputs "$RESULTS/$LABEL/lcb_c16.jsonl"
+      --temperature "${LCB_TEMPERATURE:-1.0}" --top-p "${LCB_TOP_P:-0.95}" --warmup 0 \
+      ${LCB_MAX_SESSIONS:+--max-sessions $LCB_MAX_SESSIONS}
+    # A budget-trimmed or interrupted run is graded on the problems that actually completed (not counted as failures).
+    OUTF="$RESULTS/$LABEL/lcb_c16.jsonl"; [[ -s $OUTF ]] || OUTF="$RESULTS/$LABEL/lcb_c16.partial.jsonl"
+    ONLY=""; [[ -n ${LCB_MAX_SESSIONS:-} || $OUTF == *partial* ]] && ONLY="--only-present"
+    "$PY" "$BENCH_DIR/lcb_grade.py" --tests "$TRACES/lcb.jsonl.tests" --outputs "$OUTF" $ONLY
     ;;
   *) echo "mode must be short|full|lcb" >&2; exit 2 ;;
 esac
