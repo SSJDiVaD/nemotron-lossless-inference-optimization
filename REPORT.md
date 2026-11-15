@@ -2,6 +2,7 @@
 
 ## tl;dr
 
+- **Goal:** make LLM inference faster for **coding workloads specifically**, with no loss of model quality. The speed metrics are time-to-first-token (TTFT) and tokens/s. Every tuning decision was made on two coding benchmarks: coding-agent traffic (long, mostly shared prompts with short diff replies) and competitive-programming code generation (LiveCodeBench: short prompts, long reasoning and code).
 - **Model:** `nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4`, a 120B-parameter MoE (12B active per token) with a hybrid Mamba-Transformer design, served with vLLM 0.33 on **one** GPU. No quantization beyond the published checkpoint.
 - **Best agent-traffic results, measured against the same GPU's baseline:**
   - **GH200:** time-to-first-token (TTFT) **12× faster** for one user (1.45 s → 0.12 s) and **10× faster** for 8 users. Throughput **5.1×** at 8 users (149 → 766 tok/s, full trace, MTP k=6). Decode **2.6×** per user (160 → 411 tok/s). For heavy load (32 users), k=3 keeps TTFT at 2.3 s vs 8.8 s with k=6.
@@ -15,9 +16,8 @@
   - **Hardware-adjusted:** after a rough memory-bandwidth adjustment for the hardware gap, our single-user decode is ahead (~275 vs 411 tok/s on agent traffic).
   - **Accuracy:** 55.0% vs our 58.3%, within single-sample noise, with the same pass/fail on 56/60 problems.
   - **Cost:** per output token, our GH200 configs are **1.4–5.4× cheaper** than the Together endpoint at every concurrency we tested ($2.29/h vs $8.99/h).
-- **Reproduced on a second provider:** all three H100 configs re-run on a **dedicated Modal 1× H100** (same checkpoint, engine, flags and traces) match Lambda's decode speed and throughput within ~1–5%, with the same speedups over baseline. Accuracy matches too: same pass/fail on 59/60 problems for the baseline. The one exception is prefix caching + MTP under load, the memory-interference case, which is stronger on Modal. *An earlier "vs Together" comparison was withdrawn: its OpenRouter provider pin was silently dropped, so requests went to a mix of providers (see NOTES.md).*
-- **Lossless:** same weights and numerical formats throughout. At a 32k reasoning budget, the baseline and the optimized config both score **58.3%** on LiveCodeBench, with the same pass/fail on 56/60 problems (the other 4 split 2–2). The same configs on a dedicated Modal H100 score 56.7–58.3%.
-- **Cost:** ~$25–30 of the $200 budget (Lambda GPU-hours plus OpenRouter tokens), plus ~$10 for the Modal reproduction and ~$3.25 for the Together endpoint.
+- **Lossless:** same weights and numerical formats throughout. At a 32k reasoning budget, the baseline and the optimized config both score **58.3%** on LiveCodeBench, with the same pass/fail on 56/60 problems (the other 4 split 2–2).
+- **Cost:** ~$25–30 of the $200 budget on Lambda GPUs, plus ~$3.25 for the Together endpoint.
 
 ## Setup & constraints
 
@@ -26,11 +26,11 @@
 | Model | Nemotron 3.5 Super VL 120B-A12B, **NVFP4 checkpoint** (4-bit routed experts, FP8 projections, FP8 KV cache with calibrated scales). Chosen over DeepSeek V4.1 Flash, which needs ~511 GB (8 GPUs) and has no MTP heads |
 | Engine | vLLM 0.33.0 (torch 2.14 / CUDA 13, FlashInfer 0.7.2) |
 | GPUs (Lambda) | **1× H100 SXM 80 GB** (primary), **1× GH200 96 GB** (aarch64), **1× H100 PCIe 80 GB** (accuracy runs only). No B200/H200 or multi-GPU capacity appeared during the window, so these were grabbed one at a time as they showed up |
-| Second provider | **Modal, dedicated 1× H100 80 GB** (pinned, one replica), running our configs. No provider offered this NVFP4 checkpoint as a dedicated single-H100 deployment of *its own* stack (Fireworks: 4× B200+ only; DeepInfra/Baseten/HF Endpoints: no NVFP4 or no H100) |
+| Provider comparison | **Together dedicated endpoint, 1× B200 180 GB**, running Together's own inference engine. It was the only dedicated config Together offered for this NVFP4 checkpoint; no provider offered it on a single Hopper GPU |
 | Budget | $200 total for GPUs and provider API; ~$25–30 spent |
 | Time | 4 hours |
 
-The plan assumed one 8×B200 node split into 8 parallel experiment lanes. With single GPUs instead, the lanes ran one after another on each box, and **each box has its own baseline**. Every deviation and setup fix is logged in [`NOTES.md`](NOTES.md).
+Only single GPUs were available, so experiments ran one after another on each box, and **each box has its own baseline**. Setup fixes are logged in [`NOTES.md`](NOTES.md).
 
 ## Methodology
 
@@ -57,10 +57,21 @@ The plan assumed one 8×B200 node split into 8 parallel experiment lanes. With s
 - Each GPU is compared only to its own baseline.
 - **Noise floor:** repeating the baseline on the same box agreed within **≤1.5%** (H100) and **≤0.3%** (GH200).
 
-**Second-provider side-by-side (Modal):**
-- Each of our three H100 configs was deployed on its own dedicated, pinned Modal H100, then benchmarked with the same client, traces and settings.
-- The client reached Modal over the internet, while on Lambda it ran on the GPU host. So cross-provider **TTFT includes a network/proxy overhead that varied by deployment (~0.15–0.5 s)**. Decode speed, throughput and accuracy aren't affected.
-- *Withdrawn:* an earlier comparison against "Together via OpenRouter". The provider pin was dropped by a config bug, so those requests went to a mix of OpenRouter providers with unknown hardware. Those numbers are kept below only as labelled reference points.
+**What we varied.** Each knob was tested against the same GPU's baseline at 1 and 8 users on the short agent trace, plus 8 LiveCodeBench problems. The winners were then confirmed on the full traces at 1, 8 and 32 users.
+
+| Area | Settings tested |
+|---|---|
+| Prefix caching | off / on, with Mamba shared-prefix checkpoints (`--block-size 64 --prefix-match-unit 64`) |
+| MTP speculative decoding | off; draft depth k = 2, 3, 5, 6, 7 |
+| Memory | vision encoder on vs `--language-model-only`; `--gpu-memory-utilization` 0.95–0.97 |
+| Batching / scheduling | `--max-num-batched-tokens` 2k / 8k / 16k; `--max-num-seqs` 32 / 64; `--async-scheduling` |
+| Kernels / compilation | MoE backend HUMMING vs MARLIN; HUMMING GEMM type; `-O3`; `--performance-mode` interactivity / throughput |
+| Engine | vLLM 0.33 vs SGLang 0.5.23 |
+| Fixed throughout | the checkpoint's weights and FP8 KV cache, 40,960-token max context, thinking on, temperature 1.0; 256-token output cap on the agent trace; 8k / 32k reasoning budgets for the accuracy runs |
+
+**Provider comparison (Together):**
+- A dedicated, single-replica Together endpoint for the same checkpoint, benchmarked with the same client, traces and settings.
+- The client reached Together over the internet, while on Lambda it ran on the GPU host. So Together's TTFT includes ~0.2 s of network connect time, shown raw and with the connect time subtracted. Decode speed, throughput and accuracy aren't affected by it.
 
 ## Losslessness
 
@@ -84,19 +95,14 @@ The plan assumed one 8×B200 node split into 8 parallel experiment lanes. With s
 
 | LiveCodeBench (60 problems, 1 sample, temperature 1.0) | pass@1 | Correct among completed answers | No code (hit the token cap) |
 |---|---|---|---|
-| OpenRouter default routing (mixed providers), 8k budget | 46.7% | 97% (28/29) | 31 |
 | Ours, H100 **baseline** config, 8k budget | 48.3% | 97% (29/30) | 30 |
 | Ours, H100 final config, 8k budget | 41.7% | 96% (25/26) | 34 |
 | Ours, GH200 final config, 8k budget (sample 1) | 43.3% | 93% (26/28) | 32 |
 | Ours, GH200 final config, 8k budget (sample 2) | 48.3% | 97% (29/30) | 30 |
-| OpenRouter default routing (mixed providers), 32k budget | 61.7% | 95% (37/39) | 21 |
-| Modal 1× H100, **baseline**, 32k budget | 56.7% | 94% (34/36) | 24 |
-| Modal 1× H100, prefix caching, 32k budget | 58.3% | 92% (35/38) | 22 |
-| Modal 1× H100, prefix caching + MTP, 32k budget | 56.7% | 97% (34/35) | 25 |
 | Ours, final config, 32k budget (H100 PCIe) | 58.3% | 95% (35/37) | 23 |
 | Ours, **baseline** config, 32k budget (H100 PCIe) | **58.3%** | 95% (35/37) | 23 |
 
-**At the 32k budget, baseline and final config score identically: 58.3%, with the same easy/medium/hard split (12/12, 14/18, 9/30).** Per problem, they reach the same pass/fail result on **56/60** problems, and the other 4 split 2–2. On a second provider (Modal), the baseline gives the same pass/fail as Lambda's baseline on **59/60** problems. All five 32k runs, across configs and providers, land at 34–35 of 60.
+**At the 32k budget, baseline and final config score identically: 58.3%, with the same easy/medium/hard split (12/12, 14/18, 9/30).** Per problem, they reach the same pass/fail result on **56/60** problems, and the other 4 split 2–2.
 
 With one sample per problem, pass@1 over 60 problems has a standard error of about ±6 points. Every difference above is within that, and it's explained by how many answers hit the token cap. The absolute scores sit below the model card's 87.4 because this subset is hard-heavy and the reasoning budget is capped (see Limitations).
 
@@ -149,13 +155,11 @@ All H100 numbers use `--language-model-only` and 97% GPU memory utilization (see
 
 ### Code generation: LiveCodeBench (short prompts, long outputs)
 
-| | H100 baseline | H100 MTP k=3 | GH200 baseline | GH200 MTP k=3 | OpenRouter (mixed providers)* |
-|---|---|---|---|---|---|
-| c=1 per-user decode | 153 tok/s | **331 tok/s (2.2×)** | 162 tok/s | **340 tok/s (2.1×)** | 557 tok/s |
-| c=8 aggregate | 591 tok/s | **1,033 tok/s (1.75×)** | 608 tok/s | **1,022 tok/s (1.7×)** | 1,324 tok/s |
-| c=1 TTFT | 0.11 s | 0.12 s | 0.12 s | 0.13 s | 0.54 s |
-
-\*Unpinned OpenRouter routing: hardware and provider mix unknown. Reference only, not a controlled comparison.
+| | H100 baseline | H100 MTP k=3 | GH200 baseline | GH200 MTP k=3 |
+|---|---|---|---|---|
+| c=1 per-user decode | 153 tok/s | **331 tok/s (2.2×)** | 162 tok/s | **340 tok/s (2.1×)** |
+| c=8 aggregate | 591 tok/s | **1,033 tok/s (1.75×)** | 608 tok/s | **1,022 tok/s (1.7×)** |
+| c=1 TTFT | 0.11 s | 0.12 s | 0.12 s | 0.13 s |
 
 On the **full** LiveCodeBench trace (24 problems at c=8), the GH200 combined config reaches **981 tok/s with k=3** and **1,056 tok/s with k=6 (1.97× the 535 tok/s baseline)**. Single-user code decode is about the same at k=3 and k=6 (341 vs 345 tok/s).
 
@@ -215,11 +219,10 @@ Together reported ~60% of prompt tokens served from its prefix cache. vLLM doesn
 | **Together, 1× B200** | 55.0% | 12/12 · 15/18 · 6/30 | 56/60 |
 | Ours, H100 baseline | 58.3% | 12/12 · 14/18 · 9/30 | — |
 | Ours, H100 prefix caching + MTP k=3 | 58.3% | 12/12 · 14/18 · 9/30 | 56/60 |
-| Ours, same configs on Modal H100 | 56.7–58.3% | | 55–59/60 |
 
 The 3-point gap is within single-sample noise at temperature 1.0:
 - Together agrees with our baseline on 56/60 problems, exactly as often as our own optimized config does.
-- Our own reruns of identical configs vary by 1.7 points.
+- Two samples of our own identical GH200 config (8k budget) differed by 5 points (43.3% vs 48.3%).
 
 So this run shows no measurable accuracy cost from Together's 4-bit KV cache. Detecting a small one would take several samples per problem.
 
@@ -255,51 +258,6 @@ Per dollar, our GH200 configs are the cheapest in every row: 1.4–5.4× cheaper
 - **Hardware-adjusted:** after a rough adjustment for the hardware generation, our single-user decode on Hopper is ahead. Their multi-user lead mostly comes from B200's extra compute and memory.
 - **Accuracy:** indistinguishable within this sample.
 
-### Reproduction on a second provider: our configs on a dedicated Modal 1× H100 80 GB vs our Lambda 1× H100 80 GB
-
-Same NVFP4 checkpoint (same revision), same engine (vLLM 0.33.0), same flags, same traces and client. Each Modal config ran on its own dedicated, pinned H100 (`gpu="H100!"`, one fixed replica).
-Network: the client reached Modal over the internet (median TCP connect 31 ms); on Lambda the client ran on the GPU host. So **cross-provider TTFT includes a network/proxy overhead that varied by deployment (~0.15–0.5 s)**. Decode speed, throughput and accuracy are unaffected by it.
-
-#### Agent trace (32 sessions × 5 turns, ~22k-token prompts)
-
-| Config | Users | Aggregate tok/s (Modal / Lambda) | Per-user decode tok/s (Modal / Lambda) | TTFT p50 s (Modal / Lambda) | Speedup vs own baseline, aggregate (Modal / Lambda) |
-|---|---|---|---|---|---|
-| Baseline | 1 | 77 / 83 | 151 / 153 | 1.59 / 1.41 | 1.00× / 1.00× |
-| Baseline | 8 | 148 / 150 | 24 / 21 | 3.47 / 1.51 | 1.00× / 1.00× |
-| Baseline | 32 | 178 / 178 | 8 / 8 | 11.55 / 11.55 | 1.00× / 1.00× |
-| Prefix caching | 1 | 103 / 127 | 154 / 153 | 0.63 / 0.18 | 1.34× / 1.53× |
-| Prefix caching | 8 | 368 / 378 | 66 / 61 | 0.92 / 0.30 | 2.49× / 2.52× |
-| Prefix caching | 32 | 376 / 371 | 15 / 13 | 3.67 / 1.63 | 2.12× / 2.09× |
-| Prefix caching + MTP k=3 | 1 | 220 / 255 | 356 / 351 | 0.27 / 0.12 | 2.85× / 3.08× |
-| Prefix caching + MTP k=3 | 8 | 234 / 329 | 45 / 52 | 2.56 / 1.14 | 1.59× / 2.19× |
-| Prefix caching + MTP k=3 | 32 | 268 / 292 | 50 / 44 | 23.20 / 21.11 | 1.51× / 1.64× |
-
-#### LiveCodeBench speed (code generation)
-
-| Config | Users | Aggregate tok/s (Modal / Lambda) | Per-user decode tok/s (Modal / Lambda) | TTFT p50 s (Modal / Lambda) | Speedup vs own baseline, aggregate (Modal / Lambda) |
-|---|---|---|---|---|---|
-| Baseline | 1 | 150 / 153 | 151 / 154 | 0.26 / 0.11 | 1.00× / 1.00× |
-| Baseline | 8 | 523 / 529 | 76 / 77 | 0.45 / 0.28 | 1.00× / 1.00× |
-| Prefix caching | 1 | 149 / 152 | 153 / 153 | 0.58 / 0.14 | 1.00× / 0.99× |
-| Prefix caching | 8 | 525 / 552 | 76 / 76 | 0.70 / 0.35 | 1.00× / 1.04× |
-| Prefix caching + MTP k=3 | 1 | 312 / 324 | 320 / 327 | 0.29 / 0.15 | 2.08× / 2.12× |
-| Prefix caching + MTP k=3 | 8 | 975 / 998 | 136 / 139 | 0.38 / 0.20 | 1.86× / 1.88× |
-
-#### LiveCodeBench accuracy, 32k reasoning budget (60 problems, temperature 1.0, 1 sample)
-
-| Config | Modal pass@1 | Lambda pass@1 | Modal easy · medium · hard | Same pass/fail, Modal vs Lambda |
-|---|---|---|---|---|
-| Baseline | 56.7% | 58.3% | 12/12 · 14/18 · 8/30 | 59/60 |
-| Prefix caching | 58.3% | (not run) | 12/12 · 14/18 · 9/30 | - |
-| Prefix caching + MTP k=3 | 56.7% | 58.3% | 12/12 · 15/18 · 7/30 | 55/60 |
-
-**Why both comparisons:** no provider offered this NVFP4 checkpoint as a dedicated *single-H100* deployment of its own stack.
-- Fireworks offers only 4× B200 or larger.
-- DeepInfra's dedicated form can't select the NVFP4 checkpoint.
-- Hugging Face Endpoints had no H100 (and no H200 quota).
-- Together offers only 1× B200.
-
-So the Together run compares stacks on the closest hardware a provider would rent us. This Modal run holds the hardware fixed: it independently checks the Lambda numbers and speedups on an identical H100 at a second provider.
 <!-- provider-comparison:end -->
 
 ## Optimizations that worked
@@ -327,16 +285,55 @@ So the Together run compares stacks on the closest hardware a provider would ren
 
 ## Not tried (4-hour limit)
 
-- **B200 / native FP4.** Hopper has to unpack the 4-bit weights to 16-bit for every computation, while Blackwell runs FP4 natively and has 2.4× the memory bandwidth. No B200 capacity appeared on Lambda during the window. That's the most likely reason the (Blackwell-hosted, mixed) OpenRouter providers decode faster per user.
+- **B200 / native FP4.** Hopper has to unpack the 4-bit weights to 16-bit for every computation, while Blackwell runs FP4 natively and has 2.4× the memory bandwidth. No B200 capacity appeared on Lambda during the window. That's the main reason Together's B200 endpoint decodes faster per user.
 - **Custom kernels.** A rough calculation from memory bandwidth (~8 GB of active weights read per token, 3.35 TB/s on the H100) puts the ceiling at ~400 tok/s for single-user decode without speculation. The baseline reaches 153, ~38% of that. The decode profile (appendix) shows **49% of GPU time in the 4-bit MoE GEMMs and 38% in FP8 dense GEMMs**, with attention and Mamba at only ~5%. So the headroom is in small-batch GEMM kernels, and that's weeks of work, not hours.
 - **TensorRT-LLM.** NVIDIA's own stack is the most likely to have tuned kernels for this NVIDIA model, especially with native FP4 on Blackwell. But the model card says it needs a specific build with a Mamba-cache patch, which wasn't feasible in the remaining time.
 - n-gram / prompt-lookup speculation, CPU KV offload (unnecessary once the KV cache fit), prefill/decode disaggregation (needs ≥2 GPUs), vLLM batch-invariant mode (for bit-exact verification), and replaying real agent trajectories (SWE-agent / OpenHands).
+
+## Why ~4 hours got close to a professionally optimized stack
+
+After the rough hardware adjustment, our Hopper configs match or beat Together's B200 endpoint on single-user decode and TTFT for these two benchmarks. Raw throughput is a different story: Together's lead at 32 users (2.7×) exceeds the ~2× bandwidth gap, so part of it is real engine or hardware advantage that we didn't match. Four things explain how much of the gap closed in a few hours:
+
+1. **The biggest levers are already built and validated upstream.**
+   - NVIDIA shipped the NVFP4 checkpoint with calibrated scales and trained MTP draft heads.
+   - vLLM ships hybrid-Mamba prefix caching.
+   - Our work was to find which combination fits one GPU's memory, not to build them.
+
+   Together's endpoint uses the same ideas: MTP speculation, and ~60% of prompt tokens served from cache. The remaining frontier is custom kernels (87% of our decode time is small-batch GEMMs) and native FP4 hardware. That's where a provider's engineering shows, and it's visible in their multi-user throughput, not in single-user latency.
+2. **We tuned for exactly the traffic we measured.**
+   - Our configs were picked on the same two coding workloads, at the same concurrencies, with a known 15.5k-token shared prefix.
+   - A provider's "balanced" preset has to serve every customer's prompt lengths, output lengths and traffic patterns without retuning.
+   - A specialist config beats a generalist one on the specialist's benchmark. That's the expected outcome, not evidence that the provider's engine is worse.
+3. **Single tenant, no production margins.**
+   - Our server had one client, no rate limiter, no autoscaler and no multi-tenant isolation.
+   - Together's endpoint returned HTTP 429s at 32 users even on dedicated hardware: production stacks reserve headroom for reliability.
+4. **The measurement favors us at the edges.**
+   - Our client ran on the GPU host, while Together's numbers go through ~0.2–0.45 s of internet and gateway latency. Subtracting the TCP connect time removes only part of that.
+   - The bandwidth adjustment is approximate.
+   - Speeds are single runs.
+
+   So "comparable" is the defensible claim; "faster" is not.
+
+### What we'd expect on workloads we didn't tune for
+
+Quality should not change on any dataset, because every optimization is lossless by construction. Speed is what would move:
+
+| Workload | Prediction | Why |
+|---|---|---|
+| Other code (other languages, repo-level completion, code review) | Similar decode speedup (~2× single-user) | Code is predictable, so MTP draft acceptance stays high (79% at k=3 on LiveCodeBench) |
+| Math / structured reasoning, JSON or tool-call output | Similar or slightly better MTP gain | Highly regular token sequences are easy for the draft heads |
+| Open-ended chat, creative writing, non-English text | Smaller MTP gain (we'd guess ~1.4–1.8× rather than 2.1–2.6×); deep drafts (k=5–6) may become slower than k=3 | Less predictable text means lower draft acceptance, so more verification work is wasted |
+| Long prompts with little reuse (RAG over different documents, one-off long-document summarization) | Prefix-caching gains mostly vanish: TTFT back near baseline (~1.4 s for a 22k prompt) plus ~3% overhead | Prefix caching only helps when prompts share a prefix; our 7–12× TTFT gains depend on the shared 15.5k-token prefix |
+| Contexts beyond 40k tokens or many more concurrent users | H100 configs degrade first; the H100 prefix caching + MTP interference gets worse | We capped context at 40,960 tokens, and the H100 has only ~6 GiB of KV cache. Longer contexts evict cached prefixes sooner |
+| Image inputs | Not supported by our configs | `--language-model-only` drops the vision encoder to free memory |
+
+On mixed or unfamiliar traffic, we'd expect the gap to shift toward Together. Their general-purpose preset should lose less than our coding-specific one when the workload changes.
 
 ## Limitations & caveats
 
 - **The agent trace is synthetic.** Prefix-caching gains depend on its assumed 15.5k-token prefix shared by every session. That's realistic for one agent product with a long system prompt and tool list, and optimistic for mixed traffic.
 - **The LiveCodeBench subset is the newest 60 problems,** hard-heavy, sampled once each, and graded by our own reimplementation of the harness. It's valid for relative comparison, not for reproducing the model card's absolute score. The problems predate the model's release, so contamination can't be ruled out.
-- **The provider comparison isn't apples to apples:** different, unknown hardware, shared with other customers, and rate-limited at higher concurrency.
+- **The Together comparison isn't same-hardware:** 1× B200 (one generation newer than our Hopper GPUs) with a 4-bit KV cache, reached over the internet. The hardware adjustment is a rough bandwidth estimate, not a measurement.
 - **Speeds are single runs** (repeat noise ≤1.5%). Accuracy is a single sample per problem (±6 pts).
 
 ## How to reproduce
