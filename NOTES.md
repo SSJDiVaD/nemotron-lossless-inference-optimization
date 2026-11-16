@@ -66,3 +66,32 @@ deviation from that plan, why it happened, and how it affects the results.
 - B200 run (native FP4): no capacity appeared on Lambda during the window.
 - SGLang comparison, n-gram speculation, CPU KV offload lane (no spare GPUs; offload irrelevant once the KV cache fit).
 - SWE-bench-style real-trajectory replay; vLLM batch-invariant mode for bit-exact verification.
+
+## Post-mortem: the "Together via OpenRouter" comparison (found after publishing)
+
+- **What happened:** the provider comparison was meant to be pinned to Together, via OpenRouter's `provider` field. But `bench_suite.sh` sources `env.sh`, which *unconditionally* reset `BENCH_EXTRA_BODY`, silently dropping the pin. Every recorded request body showed only the thinking flag, and OpenRouter's logs showed requests served by several providers (e.g. CoreWeave).
+- **Why it wasn't caught:** we verified the configuration we *set*, not the request actually *sent*, and the client didn't record which provider served each response.
+- **Fixes:**
+  - `env.sh` now respects a caller's `BENCH_EXTRA_BODY`.
+  - `bench.py` records each response's reported model and provider, and `--expect-model` fails a run on any mismatch.
+  - The comparison was redone on **dedicated** hardware (see below).
+- **The dedicated rerun:** the interviewer asked for the same hardware, a dedicated deployment and a side-by-side comparison.
+  - Fireworks offered this checkpoint only on 4× B200 or larger.
+  - DeepInfra's dedicated form couldn't select the NVFP4 checkpoint.
+  - Hugging Face Endpoints had no H100, and no H200 quota.
+  - Together needed a deposit to check its options, and serves a 4-bit KV cache.
+  - So our three H100 configs were re-run on **dedicated, pinned Modal H100s** (`bench/provider/`). Decode speed, throughput, speedups and accuracy reproduced within ~1–5% (REPORT.md, "Reproduction on a second provider"). Total Modal spend was ~$10.
+- **Tooling lessons from the Modal runs:**
+  - Modal printed the endpoint URL wrapped across two lines, so the parser missed it, and teardown was only armed after a *successful* create. The live app was reattached by hand within a minute. Now teardown is armed before create, and wrapped output is parsed.
+  - Grading model-written code on a laptop runs in fresh user and network namespaces (`LCB_SANDBOX=unshare`). This was verified to reproduce the GPU-box grades on 60/60 problems.
+
+## The Together dedicated-endpoint comparison (our stack vs a provider's stack)
+
+- **Why Together:** it was the cheapest way to compare against a provider's *own* optimized engine on a dedicated, fixed-size deployment of the same NVFP4 checkpoint. The only config offered was 1× B200 ($8.99/h, Together's MTP, 4-bit KV per its model page). Hugging Face Endpoints and NIM run vLLM, so they would compare vLLM against vLLM.
+- **Budget guard:** `CREDIT_USD` caps endpoint time at 85% of prepaid credit. Suites run in priority order, and the 32k accuracy run shrinks its problem count to fit. Not needed in the end: everything finished in 12 minutes, 0.36 h of endpoint time in total (≈ $3.24).
+- **Tooling lessons:**
+  - Together's CLI needs `--project` for mutating commands in `--json` mode, and deletes only by `ep_…` ID, not by name.
+  - Requests use the model name `<project>/<endpoint>`.
+  - Deletion is refused (HTTP 409 "failed precondition") while the deployment is still `STOPPING`. The idempotent retry in `endpoint.py delete` handled it, and the endpoint was gone ~30 s later.
+  - At 32 concurrent users, 2 of 32 sessions got HTTP 429 on their first request, even on a dedicated endpoint. Our client doesn't retry, so that run has 150/160 requests.
+- **Interpretation caveat:** B200 vs Hopper is a hardware-generation gap. REPORT.md gives a rough bandwidth-scaled single-user decode figure; the clean control would be our own stack on a B200.

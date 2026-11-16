@@ -6,3 +6,9 @@ submission/
 __pycache__/
 *.pyc
 .env
+
+# personal notes (never commit)
+david_notes
+
+# endpoint state files hold per-deployment API keys (never commit)
+endpoint_state*.json*

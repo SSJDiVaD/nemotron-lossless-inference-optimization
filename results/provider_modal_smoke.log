@@ -1,0 +1,18 @@
++ modal deploy /home/divad/Documents/nemotron-lossless-inference-optimization/bench/provider/modal_app.py
+Building image im-wcm2n52xWlKz4n0LOYYbcr
+
+=> Step 0: FROM base
+
+=> Step 1: ENV HF_XET_HIGH_PERFORMANCE=1
+
+=> Step 2: ENV PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+Saving image...
+Image saved, took 4.87s
+
+Built image im-wcm2n52xWlKz4n0LOYYbcr in 6.31s
+
+
+Error: We were unable to determine the version of Python installed in the Image provided for the `serve` Function (im-wcm2n52xWlKz4n0LOYYbcr). Please contact Modal support for more assistance.
+modal deploy failed or printed no URL; state kept so teardown can stop the app
+[16:32:19] create FAILED
+EXIT rc=1

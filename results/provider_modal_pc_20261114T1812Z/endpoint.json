@@ -1,0 +1,22 @@
+{
+ "state": {
+  "provider": "modal",
+  "app_name": "provider-bench-pc-1794679923",
+  "config": "pc",
+  "base_url": "https://<workspace>--provider-bench-pc-1794679923-serve.us-east.modal.run/v1",
+  "model": "nemotron",
+  "api_key": "<redacted>",
+  "api_key_env": "MODAL_BENCH_KEY",
+  "shape": "H100 80GB x1 (Modal, config=pc)",
+  "pending": false,
+  "created_at": 1794679923.8828692
+ },
+ "describe": {
+  "app_id": "ap-FKsNoDnsxKU2slSKYb6cBw",
+  "description": "provider-bench-pc-1794679923",
+  "state": "deployed",
+  "tasks": "1",
+  "created_at": "2026-11-14 13:12:04-05:00",
+  "stopped_at": null
+ }
+}

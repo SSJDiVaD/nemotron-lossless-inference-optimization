@@ -1,0 +1,146 @@
+{
+ "state": {
+  "provider": "together",
+  "endpoint": "provider-bench-1794756857",
+  "endpoint_id": "ep_Ch4xY11b8F5wwJLqjwvjR",
+  "project_id": "proj_<redacted>",
+  "base_url": "https://api.together.xyz/v1",
+  "model": "<project>/provider-bench-1794756857",
+  "api_key_env": "TOGETHER_API_KEY",
+  "shape": "cr_Ch1Mj2AWhF5dHCiw92Dy4",
+  "pending": false,
+  "created_at": 1794756861.3009655,
+  "create_response": {
+   "endpoint": {
+    "id": "ep_Ch4xY11b8F5wwJLqjwvjR",
+    "createdAt": "2026-11-15T15:34:23.355490Z",
+    "deployments": [],
+    "endpointType": "ENDPOINT_TYPE_DEDICATED",
+    "etag": "1",
+    "name": "<project>/provider-bench-1794756857",
+    "projectId": "proj_<redacted>",
+    "trafficSplit": [],
+    "updatedAt": "2026-11-15T15:34:23.355490Z",
+    "visibility": "VISIBILITY_PRIVATE",
+    "inputModalities": [],
+    "outputModalities": [],
+    "features": []
+   },
+   "deployment": {
+    "id": "dep_Ch4xYHeD1PLjLJ84rBND7",
+    "autoscaling": {
+     "maxReplicas": 1,
+     "minReplicas": 1,
+     "scalingMetrics": [
+      {
+       "name": "inflight_requests",
+       "type": "METRIC_TARGET_TYPE_AVERAGE_VALUE",
+       "target": 8
+      }
+     ]
+    },
+    "config": "projects/proj_<redacted>/configs/cr_Ch1Mj2AWhF5dHCiw92Dy4",
+    "configId": "cr_Ch1Mj2AWhF5dHCiw92Dy4",
+    "createdAt": "2026-11-15T15:34:27.245236Z",
+    "endpointId": "ep_Ch4xY11b8F5wwJLqjwvjR",
+    "etag": "1",
+    "hardware": "1xnvidia-b200-180gb",
+    "model": "projects/proj_<redacted>/models/ml_Cg11LFhR6QnfjaXZfvqRi/revisions/rv_Cg15T6nYVCyDRy9mLksqt",
+    "modelId": "ml_Cg11LFhR6QnfjaXZfvqRi",
+    "modelRevisionId": "rv_Cg15T6nYVCyDRy9mLksqt",
+    "name": "<project>/provider-bench-1794756857/nvidia-NVIDIA-Nemotron-3.5-Super-VL-NVFP4-dfa695cf",
+    "projectId": "proj_<redacted>",
+    "status": {
+     "message": "Scheduling replicas",
+     "state": "DEPLOYMENT_STATE_PROVISIONING",
+     "details": {
+      "region": []
+     }
+    },
+    "trafficMode": "TRAFFIC_MODE_LIVE",
+    "updatedAt": "2026-11-15T15:34:27.245236Z",
+    "desiredReplicas": 1,
+    "inactiveTimeout": 30,
+    "maxConcurrentRequestsPerReplica": "31",
+    "rolloutEligibility": {
+     "source": {
+      "eligible": false,
+      "reason": "the deployment is in state PROVISIONING; it must be READY, or SCALING with at least one ready replica, to roll out from"
+     },
+     "target": {
+      "eligible": false,
+      "reason": "the deployment is in state PROVISIONING; it must be READY, STOPPED or SCALING to roll out to"
+     }
+    }
+   }
+  }
+ },
+ "describe": {
+  "id": "ep_Ch4xY11b8F5wwJLqjwvjR",
+  "createdAt": "2026-11-15T15:34:23.355490Z",
+  "deployments": [
+   {
+    "id": "dep_Ch4xYHeD1PLjLJ84rBND7",
+    "autoscaling": {
+     "maxReplicas": 1,
+     "minReplicas": 1,
+     "scalingMetrics": [
+      {
+       "name": "inflight_requests",
+       "type": "METRIC_TARGET_TYPE_AVERAGE_VALUE",
+       "target": 8
+      }
+     ]
+    },
+    "createdAt": "2026-11-15T15:34:27.245236Z",
+    "estimatedEffectiveTrafficShare": 1,
+    "model": "projects/proj_<redacted>/models/ml_Cg11LFhR6QnfjaXZfvqRi/revisions/rv_Cg15T6nYVCyDRy9mLksqt",
+    "modelId": "ml_Cg11LFhR6QnfjaXZfvqRi",
+    "name": "<project>/provider-bench-1794756857/nvidia-NVIDIA-Nemotron-3.5-Super-VL-NVFP4-dfa695cf",
+    "state": "DEPLOYMENT_STATE_READY",
+    "trafficMode": "TRAFFIC_MODE_LIVE",
+    "desiredReplicas": 1,
+    "hardware": "1xnvidia-b200-180gb",
+    "readyReplicas": 1,
+    "rolloutEligibility": {
+     "source": {
+      "eligible": false,
+      "reason": "the deployment has an inactivity timeout enabled (30 minute(s)); disable the deployment's inactivity timeout before including it in a rollout"
+     },
+     "target": {
+      "eligible": false,
+      "reason": "the deployment has an inactivity timeout enabled (30 minute(s)); disable the deployment's inactivity timeout before including it in a rollout"
+     }
+    }
+   }
+  ],
+  "endpointType": "ENDPOINT_TYPE_DEDICATED",
+  "etag": "2",
+  "name": "<project>/provider-bench-1794756857",
+  "projectId": "proj_<redacted>",
+  "trafficSplit": [
+   {
+    "deploymentId": "dep_Ch4xYHeD1PLjLJ84rBND7",
+    "weight": 1
+   }
+  ],
+  "updatedAt": "2026-11-15T15:34:27.277172Z",
+  "visibility": "VISIBILITY_PRIVATE",
+  "inputModalities": [
+   "MODALITY_TEXT",
+   "MODALITY_IMAGE",
+   "MODALITY_VIDEO"
+  ],
+  "outputModalities": [
+   "MODALITY_TEXT"
+  ],
+  "features": [
+   "FEATURE_TOOL_CALLING",
+   "FEATURE_STRUCTURED_OUTPUT",
+   "FEATURE_REASONING"
+  ],
+  "shadows": [],
+  "ab": [],
+  "rollout": null
+ }
+}

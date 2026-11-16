@@ -1,0 +1,133 @@
++ modal deploy /home/divad/Documents/nemotron-lossless-inference-optimization/bench/provider/modal_app.py
+al-common==1.13.1
+ + ml-dtypes==0.6.0
++ model-hosting-container-standards==0.1.16
+ + mpmath==1..0+ msgspec==0220 +multidict==..1
++ nccl-extensions02.
+  nccl4py==.0
+  networkx3.
++ ==1132
+ numba==65. ==2.5
+  nvidia-cublas==131.3
++ nvidia-cuda-cccl...6
+  nvidia-cuda-crt==.5.
+  nvidia-cuda-cupti13.85
++nvidia-cuda-nvcc==..
++ nvidia-cuda-nvrtc==.88
++ nvidia-cuda-runtime13..
+  nvidia-cudnn-cu13==240
+  nvidia-cudnn-frontend==.32.
++nvidia-cufft==12.0.
+ + nvidia-cufile==151.
++ ==104035
++nvidia-cusolver==120.
+ +nvidia-cusparse==12..
++ nvidia-cusparselt-cu13==8.
+ +nvidia-cutlass-dsl==.80 +nvidia-cutlass-dsl-libs-base==48.  nvidia-cutlass-dsl-libs-core==4..
++ ==48
+ +nvidia-cutlass-dsl-libs-cu13==.8.+ ==13.615.+ nvidia-nccl-cu132..
+  ==13537
+ + nvidia-nvshmem-cu13==3.4.
+ +nvidia-nvtx==13085
++ ==13.537 + nvtx==215
++ openai3.51.0+ opencv-python-headless==5..93
++ opentelemetry-api==..2
++ ==0.b2
++ ==1452
++ opentelemetry-exporter-otlp-common0.b
+  opentelemetry-exporter-otlp-proto-common1..
+  opentelemetry-exporter-otlp-proto-grpc==452
++ ==1.2 + opentelemetry-proto==.45
+ opentelemetry-sdk==1..
+ + opentelemetry-semantic-conventions==.b2
+  opentelemetry-semantic-conventions-ai05. + ==3..
+ +oss-harmony==.0 +==0..14+partial-json-parser==02.1
+ +==13.0 + ==0260
+ ==81.
+ propcache==..
++ protobuf7362
++ ==72. + ==9..
+  pybase64==5.
+ +pycountry==2.
++ pycparser312
++pydantic==.143
++ ==2.
+  pydantic-extra-types==..
+  pydantic-settings==..
+  pygments==2.
++ pyjwt==1
+  pynvvideocodec==.04
++ ==124
++python-json-logger==42.
+ + ==0..
+ + pyyaml==..3  pyzmq==..
++ quack-kernels==0.6. + referencing==37.
+  regex==..
+  requests2.2  rich==0. + ==0..
+ +rignore==.8
+ +rpds-py==.91
++safetensors==08
+  sentencepiece==..
++ sentry-sdk2..
++ setproctitle3.
+ setuptools==102 + ==1..4 +six==..
++ sniffio==3.
++ sse-starlette==.7.
+ starlette1.0
++ ==4..
+ +sympy==..
+  tabulate==.0
+  tiktoken014.
++tilelang==0112 tokenizers==23.3  ==2..
+  tokenspeed-triton==...post20261028 +torch==2.
+ +torch-c-dlpack-ext==0.1
+ + torchaudio==..0
++ ==017.
+  ==0.290
++ tqdm==.
+  transformers520.
++ triton3..
+  truststore==010.
+  ==029.1  typing-extensions==..0  typing-inspection==0.5
+  urllib3==.80
+ uvicorn==0540
++ ==..0
+ + ==0..0
+  ==1.0
++ ==17.4
+ + ==02
+ + ==1..
+  z3-solver==..0Saving image...
+Image saved, took 15.12s
+
+Built image im-weLG44iOAZs6AvVAJb2FX9 in 87.03s
+
+
+Building image im-dGPcHMSO7JOsibgNs4A4i1
+
+=> Step 0: FROM base
+
+=> Step 1: ENV HF_XET_HIGH_PERFORMANCE=1
+
+=> Step 2: ENV PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+Saving image...
+Image saved, took 1.07s
+
+Built image im-dGPcHMSO7JOsibgNs4A4i1 in 2.37s
+
+
+✓ Created objects.
+├── ✓ Uploaded 
+│   /home/divad/Documents/nemotron-lossless-inference-optimization/bench/provide
+│   r/modal_app.py
+└── ✓ Created Function serve
+    └── https://<workspace>--provider-bench-baseline-1794673974-serve.us-east
+        .modal.run (unauthenticated)
+✓ App deployed in 95.607s! 🎉
+
+View Deployment: 
+https://modal.com/apps/<workspace>/main/deployed/provider-bench-baseline-1794
+673974
+modal deploy failed or printed no URL; state kept so teardown can stop the app
+[16:34:31] create FAILED
+EXIT rc=1

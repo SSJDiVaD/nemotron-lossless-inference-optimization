@@ -1,0 +1,98 @@
++ modal deploy /home/divad/Documents/nemotron-lossless-inference-optimization/bench/provider/modal_app.py
+✓ Created objects.
+├── ✓ Uploaded /home/divad/Documents/nemotron-lossless-inference-optimization/bench/provider/modal_app.py
+└── ✓ Created Function serve
+    └── https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run (unauthenticated)
+✓ App deployed in 0.802s! 🎉
+
+View Deployment: https://modal.com/apps/<workspace>/main/deployed/provider-bench-pcmtp-1794682475
+[18:54:37] endpoint created: {"provider": "modal", "base_url": "https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1", "model": "nemotron"}
+not ready yet: HTTP 0 {'error': "TimeoutError('The read operation timed out')"}
+not ready yet: HTTP 0 {'error': "TimeoutError('The read operation timed out')"}
+endpoint ready after 6.8 min; model=nemotron
++ modal app list --json
+[
+  {
+    "app_id": "ap-r1vSDAK1ieQl97MdrwETB2",
+    "description": "provider-bench-pcmtp-1794682475",
+    "state": "deployed",
+    "tasks": "1",
+    "created_at": "2026-11-14 13:54:36-05:00",
+    "stopped_at": null
+  },
+  {
+    "app_id": "ap-FKsNoDnsxKU2slSKYb6cBw",
+    "description": "provider-bench-pc-1794679923",
+    "state": "stopped",
+    "tasks": "0",
+    "created_at": "2026-11-14 13:12:04-05:00",
+    "stopped_at": "2026-11-14 13:54:37-05:00"
+  },
+  {
+    "app_id": "ap-7uWsO1LHO1raadcML7skZ6",
+    "description": "provider-bench-baseline-1794677018",
+    "state": "stopped",
+    "tasks": "0",
+    "created_at": "2026-11-14 12:23:40-05:00",
+    "stopped_at": "2026-11-14 13:12:03-05:00"
+  }
+]
+[19:01:27] endpoint ready: {"ready": true, "served_model": "nemotron"}
+connect=0.142069 tls=0.167953 ttfb=0.224775
+connect=0.031581 tls=0.056295 ttfb=0.114721
+connect=0.030906 tls=0.055425 ttfb=0.107056
+connect=0.031191 tls=0.056256 ttfb=0.108099
+connect=0.030071 tls=0.055550 ttfb=0.108736
+[provider_modal_short] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_short] agentic_short c=1: ok=24 err=0 TTFT p50=0.283s p99=1.867s (turn0 0.820s, later 0.269s) TPOT p50=0.003s user=353.987 tok/s agg=199.903 tok/s cached=-
+[provider_modal_short] agentic_short c=8: ok=24 err=0 TTFT p50=2.991s p99=8.936s (turn0 5.951s, later 2.489s) TPOT p50=0.020s user=50.842 tok/s agg=225.126 tok/s cached=-
+[provider_modal_short] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_short] lcb_short c=1: ok=8 err=0 TTFT p50=0.290s p99=0.486s (turn0 0.290s, later -s) TPOT p50=0.003s user=317.102 tok/s agg=306.347 tok/s cached=-
+[provider_modal_short] lcb_short c=8: ok=8 err=0 TTFT p50=0.664s p99=0.676s (turn0 0.664s, later -s) TPOT p50=0.008s user=131.904 tok/s agg=1004.860 tok/s cached=-
+[provider_modal_full] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_full] agentic c=1: ok=40 err=0 TTFT p50=0.275s p99=1.700s (turn0 0.792s, later 0.272s) TPOT p50=0.003s user=355.719 tok/s agg=219.926 tok/s cached=-
+[provider_modal_full] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_full] agentic c=8: ok=160 err=0 TTFT p50=2.559s p99=7.087s (turn0 3.290s, later 2.498s) TPOT p50=0.022s user=45.075 tok/s agg=234.370 tok/s cached=-
+[provider_modal_full] agentic c=32: ok=160 err=0 TTFT p50=23.198s p99=33.237s (turn0 16.377s, later 23.658s) TPOT p50=0.020s user=50.494 tok/s agg=267.615 tok/s cached=-
+[provider_modal_full] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_full] lcb c=1: ok=8 err=0 TTFT p50=0.293s p99=0.383s (turn0 0.293s, later -s) TPOT p50=0.003s user=319.873 tok/s agg=312.057 tok/s cached=-
+[provider_modal_full] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_full] lcb c=8: ok=24 err=0 TTFT p50=0.383s p99=0.674s (turn0 0.383s, later -s) TPOT p50=0.007s user=135.837 tok/s agg=974.543 tok/s cached=-
+[provider_modal_lcb32k] request template: model='nemotron' base_url='https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1' extra_body={"chat_template_kwargs": {"enable_thinking": true}} expect_model='(?i)nemotron|provider-bench'
+[provider_modal_lcb32k] lcb c=16: ok=60 err=0 TTFT p50=83.778s p99=274.872s (turn0 83.778s, later -s) TPOT p50=0.008s user=122.748 tok/s agg=839.762 tok/s cached=-
+{"outputs": "/home/divad/Documents/nemotron-lossless-inference-optimization/results/provider_modal_pcmtp_20261114T1854Z/provider_modal_lcb32k/lcb_c16.jsonl", "n": 60, "pass@1": 0.5666666666666667, "passed": 34, "no_code_block": 25, "missing": 0, "by_difficulty": {"easy": "12/12", "hard": "7/30", "medium": "15/18"}}
+[19:32:50] suites finished (mode=full, rc=0)
+[19:32:50] comparison written: provider_modal_pcmtp_20261114T1854Z/COMPARISON.md
+[19:32:50] teardown: deleting endpoint
++ modal app stop provider-bench-pcmtp-1794682475 --yes
+
++ modal app list --json
+[
+  {
+    "app_id": "ap-r1vSDAK1ieQl97MdrwETB2",
+    "description": "provider-bench-pcmtp-1794682475",
+    "state": "stopping...",
+    "tasks": "1",
+    "created_at": "2026-11-14 13:54:36-05:00",
+    "stopped_at": null
+  },
+  {
+    "app_id": "ap-FKsNoDnsxKU2slSKYb6cBw",
+    "description": "provider-bench-pc-1794679923",
+    "state": "stopped",
+    "tasks": "0",
+    "created_at": "2026-11-14 13:12:04-05:00",
+    "stopped_at": "2026-11-14 13:54:37-05:00"
+  },
+  {
+    "app_id": "ap-7uWsO1LHO1raadcML7skZ6",
+    "description": "provider-bench-baseline-1794677018",
+    "state": "stopped",
+    "tasks": "0",
+    "created_at": "2026-11-14 12:23:40-05:00",
+    "stopped_at": "2026-11-14 13:12:03-05:00"
+  }
+]
+modal app provider-bench-pcmtp-1794682475: stopped
+deleted
+[19:32:53] elapsed 0.64 h; estimated endpoint spend $2.53 at $3.95/h

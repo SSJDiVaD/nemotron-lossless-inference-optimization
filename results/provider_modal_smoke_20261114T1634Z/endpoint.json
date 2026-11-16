@@ -1,0 +1,22 @@
+{
+ "state": {
+  "provider": "modal",
+  "app_name": "provider-bench-baseline-1794673974",
+  "config": "baseline",
+  "base_url": "https://<workspace>--provider-bench-baseline-1794673974-serve.us-east.modal.run/v1",
+  "model": "nemotron",
+  "api_key": "<redacted>",
+  "api_key_env": "MODAL_BENCH_KEY",
+  "shape": "H100 80GB x1 (Modal, config=baseline)",
+  "pending": false,
+  "created_at": 1794673974.6452365
+ },
+ "describe": {
+  "app_id": "ap-RfLOIYGZvbYIkMa5EMan9H",
+  "description": "provider-bench-baseline-1794673974",
+  "state": "deployed",
+  "tasks": "1",
+  "created_at": "2026-11-14 11:32:55-05:00",
+  "stopped_at": null
+ }
+}

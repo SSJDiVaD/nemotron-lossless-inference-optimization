@@ -1,0 +1,22 @@
+{
+ "state": {
+  "provider": "modal",
+  "app_name": "provider-bench-pcmtp-1794682475",
+  "config": "pcmtp",
+  "base_url": "https://<workspace>--provider-bench-pcmtp-1794682475-serve.us-east.modal.run/v1",
+  "model": "nemotron",
+  "api_key": "<redacted>",
+  "api_key_env": "MODAL_BENCH_KEY",
+  "shape": "H100 80GB x1 (Modal, config=pcmtp)",
+  "pending": false,
+  "created_at": 1794682475.0466163
+ },
+ "describe": {
+  "app_id": "ap-r1vSDAK1ieQl97MdrwETB2",
+  "description": "provider-bench-pcmtp-1794682475",
+  "state": "deployed",
+  "tasks": "1",
+  "created_at": "2026-11-14 13:54:36-05:00",
+  "stopped_at": null
+ }
+}
